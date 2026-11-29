@@ -162,14 +162,20 @@ test('the snapshot tells the agent to recall whenever past conclusions might app
   // a reporting rule or a calculation method — no proper noun in it — never
   // prompted a lookup. The list is now examples of a broader rule.
   // The trigger used to be a judgement ("does this concern past conclusions?"),
-  // which the agent cannot make: it does not know what the library holds. It is
-  // now a set of literal cues plus a default of looking.
+  // which the agent cannot make: it does not know what the library holds.
   assert.match(text, /默认就是查/, 'looking is the default, not a decision')
-  for (const cue of ['跨会话转交', '历史口径', '沿用之前', '之前说过', '我们讨论过']) {
+  // Four of five misses in the first review happened while the agent was
+  // proposing structure on its own; the person never referred to anything past,
+  // so a cue list could not have caught them.
+  assert.match(text, /动结构前先查/, 'acting on structure triggers a lookup')
+  for (const shape of ['提议新增板块', '定口径或字段语义', '判断某工具能不能做某事', '改 skill 或规则']) {
+    assert.ok(text.includes(shape), `names a structural action: ${shape}`)
+  }
+  for (const cue of ['跨会话转交', '历史口径', '沿用之前', '按之前', '我们讨论过']) {
     assert.ok(text.includes(cue), `a literal cue is listed: ${cue}`)
   }
-  assert.match(text, /本次会话聊过也要查/, 'a topic already discussed in this session still warrants a lookup')
-  assert.match(text, /可以不查；其余拿不准的一律查/, 'ties break toward looking')
+  assert.match(text, /本次会话聊过也查/, 'a topic already discussed in this session still warrants a lookup')
+  assert.match(text, /不查。拿不准就查/, 'ties break toward looking')
 })
 
 test('an evidence quote matches whether or not it carries Markdown emphasis', async () => {
