@@ -573,7 +573,7 @@ test('mk_recall without arguments lists every category, staging included, with c
   const note = join(root, 'n.md')
   writeFileSync(note, '普通事实内容\n')
   const add = (title, claim, area) => store.writeItem({
-    id: `mk_${Math.random().toString(36).slice(2, 12)}`,
+    id: store.freshId(),
     path: join(root, `library/_staging/${area}/${title}.md`),
     pool: 'staging', area, kind: 'fact', status: 'active', title, whenuse: '测试时',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
@@ -812,7 +812,7 @@ test('recall with no arguments counts each pool separately, even when a category
   const note = join(root, 'n.md'); writeFileSync(note, '一条足够长的依据原话用于校验\n')
   const engine = new Engine(store, {})
   const add = (area, title) => store.writeItem({
-    id: `mk_${Math.random().toString(36).slice(2, 12)}`,
+    id: store.freshId(),
     path: join(root, `library/_staging/${area}/${title}.md`),
     pool: 'staging', area, kind: 'fact', status: 'active', title, whenuse: 'x',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),

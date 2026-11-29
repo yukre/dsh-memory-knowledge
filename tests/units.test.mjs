@@ -222,3 +222,18 @@ test('the curator is asked to review where a stored rule would have saved the tu
   assert.match(text, /把握：高 \/ 中/, 'each miss states its own confidence')
   assert.match(text, /不要凑数/, 'an empty result is stated, not padded')
 })
+
+test('the miss review must verify each item before writing it down', async () => {
+  const { curatorProtocol } = await import('../lib/prompt.js')
+  const text = curatorProtocol({ extra: '' })
+  // The first run of this review produced one entry that named a real id but a
+  // claim that item did not make, and another that was created after the
+  // conversation it claimed to have missed. Both read as plausible; neither was
+  // checkable by the person reading the summary.
+  assert.match(text, /每条写之前必须核对/)
+  assert.match(text, /先 mk_recall 查这条确实存在/, 'the item must actually be fetched')
+  assert.match(text, /原样抄进来/, 'its real title, not a paraphrase')
+  assert.match(text, /确认它创建于那次对话之前/, 'an item created later cannot have been missed')
+  assert.match(text, /一条只报一条/, 'no 「xx 相关的几条」 or 「[a]、[b] 系」')
+  assert.match(text, /核对不通过就删掉这一条/, 'drop it rather than stretch the link')
+})
