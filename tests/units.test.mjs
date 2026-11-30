@@ -161,21 +161,24 @@ test('the snapshot tells the agent to recall whenever past conclusions might app
   // The trigger used to be a closed list (客户/产品/项目/人名), so a question about
   // a reporting rule or a calculation method — no proper noun in it — never
   // prompted a lookup. The list is now examples of a broader rule.
-  // The trigger used to be a judgement ("does this concern past conclusions?"),
-  // which the agent cannot make: it does not know what the library holds.
-  assert.match(text, /默认就是查/, 'looking is the default, not a decision')
-  // Four of five misses in the first review happened while the agent was
-  // proposing structure on its own; the person never referred to anything past,
-  // so a cue list could not have caught them.
-  assert.match(text, /动结构前先查/, 'acting on structure triggers a lookup')
-  for (const shape of ['提议新增板块', '定口径或字段语义', '判断某工具能不能做某事', '改 skill 或规则']) {
-    assert.ok(text.includes(shape), `names a structural action: ${shape}`)
-  }
-  for (const cue of ['跨会话转交', '历史口径', '沿用之前', '按之前', '我们讨论过']) {
-    assert.ok(text.includes(cue), `a literal cue is listed: ${cue}`)
-  }
-  assert.match(text, /本次会话聊过也查/, 'a topic already discussed in this session still warrants a lookup')
-  assert.match(text, /不查。拿不准就查/, 'ties break toward looking')
+  // Running experiment (2026-11-30): the trigger is not a judgement at all.
+  // Every round looks. The earlier wording asked the agent to decide whether a
+  // question 「可能涉及过往结论」 — a call it cannot make, since it does not know
+  // what the library holds — and every miss found so far came from that call
+  // going the wrong way.
+  assert.match(text, /每一轮都查，没有例外/, 'looking is unconditional')
+  assert.match(text, /不做「要不要查」的判断/, 'judging whether to look is itself the failure mode')
+  assert.match(text, /检索词/, 'says how to pick the query terms')
+  assert.match(text, /没命中就换同义词/, 'a miss is retried with a different wording')
+  // The write instructions (mk_remember) live in the main-session-only tail:
+  // putting them in the shared head leaked them into sub-agent snapshots.
+  assert.match(text, /闭环/, 'closes the loop after a hit')
+  assert.match(text, /mk_feedback\(confirm\)/, 'a useful memory is marked as such')
+  // The six-scenario list said 「每一轮」 six more ways and cost 117 characters;
+  // the exemption list is gone because 「纯公开知识不用查」 is exactly the
+  // judgement that let a local rule be missed.
+  assert.doesNotMatch(text, /纯公开知识、纯操作指令/, 'no exemption list')
+  assert.doesNotMatch(text, /每一轮包括：/, 'no redundant scenario list')
 })
 
 test('an evidence quote matches whether or not it carries Markdown emphasis', async () => {
