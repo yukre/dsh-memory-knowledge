@@ -246,3 +246,16 @@ test('the miss review must verify each item before writing it down', async () =>
   assert.match(text, /一条只报一条/, 'no 「xx 相关的几条」 or 「[a]、[b] 系」')
   assert.match(text, /核对不通过就删掉这一条/, 'drop it rather than stretch the link')
 })
+
+test('the curator is told to keep its reasoning out of the final reply', async () => {
+  const { curatorProtocol } = await import('../lib/prompt.js')
+  const text = curatorProtocol({ extra: '' })
+  // Three nightly runs ended with 14k-character replies full of English
+  // drafting ("Now I need to write the final summary..."). The protocol said
+  // 「用中文写两段」 but never said the drafting itself must not be emitted.
+  assert.match(text, /只在最后一条回复里写两段中文/)
+  assert.match(text, /禁止把推理过程、英文草稿/)
+  for (const marker of ['Now I need to', 'Let me', 'The user asks']) {
+    assert.ok(text.includes(marker), `names a real leaked phrase: ${marker}`)
+  }
+})
