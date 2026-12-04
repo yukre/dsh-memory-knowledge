@@ -433,7 +433,7 @@ test('config: every malformed section falls back to defaults', () => {
     injectTag: '',
     curator: { time: 'abc', maxCharsPerRun: -5, enabled: 'yes' },
     capture: { includeCwd: 'not-an-array', excludeCwd: [1, 2] },
-    recall: { limit: 0, snippetChars: -1 },
+    recall: { limit: 0, unknown: -1 },
     pools: { promoteVotes: 0, stagingExpireDays: -3 },
     history: { keepVersions: -1 },
     skills: { maxSkills: -1, linkTargets: 'x' },

@@ -326,3 +326,45 @@ test('mk_finish is registered and the protocol requires it before the final summ
   assert.match(text, /mk_finish/)
   assert.match(text, /misses: \[\]/, 'an empty report is stated explicitly')
 })
+
+test('a search hit shows the whole conclusion, not a 400-character hard cut', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-snippet-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const add = async (title, body) => {
+    const id = store.freshId()
+    store.writeItem({
+      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      kind: 'fact', status: 'active', title, whenuse: 'x', fingerprint: 'x',
+      machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+      human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+    }, { title, when: 'x', body })
+    return (await engine.recall({ query: title, limit: 1 })).items[0].snippet
+  }
+
+  // The reasoning used to ride along inside the 400-char window and pushed the
+  // end of the conclusion out of the snippet.
+  const snip = await add('结论完整条目',
+    '**结论**：这句结论必须完整说完，不能被截断。\n\n**为什么**：这段是推理过程，首轮检索不需要。\n\n**边界**：这里写适用前提。')
+  assert.ok(snip.includes('必须完整说完，不能被截断'), 'the conclusion is not cut mid-sentence')
+  assert.ok(!snip.includes('为什么'), 'the reasoning is left for mk_recall({id})')
+  assert.ok(!snip.includes('…'), 'no ellipsis from a hard cut')
+
+  // A conclusion may span paragraphs; only a new bold section ends it.
+  const multi = await add('多段结论条目',
+    '**结论**：第一句。\n\n第二段也是结论的一部分。\n\n**为什么**：推理。')
+  assert.ok(multi.includes('第二段也是结论的一部分'))
+
+  // Early hand-written items without the marker: first paragraph, still whole.
+  const old = await add('老条目无标记', '这是最早手工写的一段话。\n\n第二段不该出现。')
+  assert.equal(old, '这是最早手工写的一段话。')
+
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
