@@ -361,7 +361,16 @@ test('digest: textOf and shorten handle non-string content', () => {
   assert.equal(textOf(undefined), '')
   assert.equal(textOf([{ type: 'text', text: 'a' }, { type: 'tool-call' }]), 'a')
   assert.equal(shorten('abc', 10), 'abc')
-  assert.match(shorten('a'.repeat(100), 10), /已截断/)
+  // Both ends matter: a reply's verdict and 「参考：」 line sit at the end, so
+  // slicing only the opening used to throw them away.
+  const long = '开头是背景说明。'.repeat(20) + '\n\n' + '中间过程很长。'.repeat(20) + '\n\n' + '结论在最后一段，必须保留。'
+  const kept = shorten(long, 60)
+  assert.match(kept, /开头是背景说明/)
+  assert.match(kept, /结论在最后一段，必须保留/)
+  assert.match(kept, /中间省略/)
+  assert.match(shorten('a'.repeat(100), 10), /中间省略/)
+  assert.ok(shorten('a'.repeat(100), 10).length < 100, 'still bounded')
+  assert.equal(shorten('开头是背景说明。\n\n结论在最后一段，必须保留。', 40), '开头是背景说明。\n\n结论在最后一段，必须保留。', 'short text is untouched')
 })
 
 test('digest: messageOf ignores every injected source and keeps real humans', () => {

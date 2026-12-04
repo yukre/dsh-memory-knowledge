@@ -368,3 +368,32 @@ test('a search hit shows the whole conclusion, not a 400-character hard cut', as
 
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
+
+test('skill-suspect shows the conclusion, not the first 1200 characters of body', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-suspect-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const id = store.freshId()
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    kind: 'method', status: 'active', title: '说人话写作规则', whenuse: '写文案时',
+    fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title: '说人话写作规则', when: '写文案时',
+       body: '**结论**：技术文案要主语清楚、陈述句、术语准确。\n\n**为什么**：' + '这段推理很长，讲了多少次返工和人工复原，判断重复时不需要。'.repeat(40) + '\n\n**边界**：架构图、方案说明。\n' })
+  // Stub a skill index so a suspect is produced.
+  engine.skillCache = new Map([['', { at: Date.now(), skills: [{ name: '说人话', description: '技术文案要主语清楚、陈述句、术语准确', body: '技术文案要主语清楚、陈述句、术语准确' }] }]])
+  const suspects = engine.suspectSkills(5)
+  const hit = suspects.find(s => s.ref === id)
+  assert.ok(hit, 'a skill duplicate is reported')
+  assert.ok(!hit.text.includes('**为什么**'), 'the reasoning is not shown')
+  assert.ok(hit.text.includes('技术文案要主语清楚'), 'the conclusion is shown')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
