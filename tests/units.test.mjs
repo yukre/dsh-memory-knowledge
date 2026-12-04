@@ -274,7 +274,10 @@ test('mk_finish rejects a fabricated id, a mismatched title and a too-late memor
   const dir = mkdtempSync(join(tmpdir(), 'mk-finish-'))
   const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
   await store.open()
-  const engine = new Engine(store, {})
+  // The time check resolves the real turn from the session log; give the test
+  // a query that returns one, so a valid report can pass at all.
+  const spokeAt = Date.now() + 3 * 86400000  // writeItem stamps created_at = now, so the turn must be later
+  const engine = new Engine(store, { sessionQuery: () => ({ readSession: async () => ({ events: [{ seq: 1, time: spokeAt }] }) }) })
 
   // A real item, created before the conversation we will cite.
   const note = join(dir, 'n.md'); writeFileSync(note, '一条足够长的依据原话用于校验\n')
@@ -289,7 +292,7 @@ test('mk_finish rejects a fabricated id, a mismatched title and a too-late memor
   }, { title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对', when: '写表前',
        body: '**结论**：三套行号基准差 1\n\n**为什么**：实测\n\n**边界**：腾讯文档\n' })
 
-  const base = { session: 'no-such-session', seq: 1, what: '删行', why: '省 6 轮', confidence: '高' }
+  const base = { session: 'any-session', seq: 1, what: '删行', why: '省 6 轮', confidence: '高' }
 
   // 1. An id that does not exist — the exact 2026-12-03 failure.
   await assert.rejects(() => engine.finish({ misses: [{ ...base, id: 'mk_oea5tizx', title: 'bundle 层插件若在 apply 里同步取服' }] }),
@@ -395,5 +398,68 @@ test('skill-suspect shows the conclusion, not the first 1200 characters of body'
   assert.ok(hit, 'a skill duplicate is reported')
   assert.ok(!hit.text.includes('**为什么**'), 'the reasoning is not shown')
   assert.ok(hit.text.includes('技术文案要主语清楚'), 'the conclusion is shown')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
+
+test('mk_finish cannot be bypassed by an unresolvable turn or a borrowed title prefix', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-finish-guard-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const id = store.freshId()
+  const realTitle = '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对'
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    kind: 'method', status: 'active', title: realTitle, whenuse: '写表前',
+    fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title: realTitle, when: '写表前', body: '**结论**：三套行号基准差 1\n\n**为什么**：实测\n\n**边界**：腾讯文档\n' })
+
+  const spokeAt = Date.now() + 86400000
+  const engine = new Engine(store, { sessionQuery: () => ({ readSession: async () => ({ events: [{ seq: 7, time: spokeAt }] }) }) })
+  const base = { id, session: 'any', seq: 7, what: '删行', why: '省 6 轮', confidence: '高' }
+
+  // A session/seq that cannot be resolved used to silently skip the time
+  // check, so a made-up turn could smuggle a memory created after the chat.
+  const noQuery = new Engine(store, {})
+  await assert.rejects(() => noQuery.finish({ misses: [{ ...base, title: realTitle }] }), /REPORT_BAD_TURN/)
+  await assert.rejects(() => engine.finish({ misses: [{ ...base, seq: 999, title: realTitle }] }), /REPORT_BAD_TURN/)
+
+  // Quoting just the first eight characters of the real title used to pass via
+  // a prefix escape hatch even when the rest was fabricated.
+  const borrowed = realTitle.slice(0, 8) + '完全无关的另外一堆说法'.repeat(6)
+  await assert.rejects(() => engine.finish({ misses: [{ ...base, title: borrowed }] }), /REPORT_TITLE_MISMATCH/)
+
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
+
+test('mk_finish refuses the same item reported twice', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-finish-dup-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const id = store.freshId()
+  const title = '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对'
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    kind: 'method', status: 'active', title, whenuse: '写表前', fingerprint: 'x',
+    machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title, when: '写表前', body: '**结论**：三套行号基准差 1\n\n**为什么**：实测\n\n**边界**：腾讯文档\n' })
+  const engine = new Engine(store, { sessionQuery: () => ({ readSession: async () => ({ events: [{ seq: 1, time: Date.now() + 86400000 }] }) }) })
+  const entry = { id, title, session: 'any', seq: 1, what: '删行', why: '省 6 轮', confidence: '高' }
+  await assert.rejects(() => engine.finish({ misses: [entry, entry] }), /REPORT_DUPLICATE/)
+  // A missing id still reports the more useful error, not a duplicate.
+  await assert.rejects(() => engine.finish({ misses: [{ ...entry, id: undefined }, { ...entry, id: undefined }] }), /REPORT_BAD_ID/)
   store.close(); rmSync(dir, { recursive: true, force: true })
 })

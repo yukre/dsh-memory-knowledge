@@ -361,15 +361,22 @@ test('digest: textOf and shorten handle non-string content', () => {
   assert.equal(textOf(undefined), '')
   assert.equal(textOf([{ type: 'text', text: 'a' }, { type: 'tool-call' }]), 'a')
   assert.equal(shorten('abc', 10), 'abc')
-  // Both ends matter: a reply's verdict and 「参考：」 line sit at the end, so
-  // slicing only the opening used to throw them away.
-  const long = '开头是背景说明。'.repeat(20) + '\n\n' + '中间过程很长。'.repeat(20) + '\n\n' + '结论在最后一段，必须保留。'
-  const kept = shorten(long, 60)
+  // A multi-paragraph reply keeps both ends: the verdict and 「参考：」 line
+  // sit at the end, and slicing only the opening used to throw them away.
+  const long = '开头是背景说明。'.repeat(20) + '\n\n' + '中间过程很长。'.repeat(20) + '\n\n' + '结论在最后一段，参考：[x](/lib/a.md)。'
+  const kept = shorten(long, 300)
   assert.match(kept, /开头是背景说明/)
-  assert.match(kept, /结论在最后一段，必须保留/)
+  assert.match(kept, /参考：\[x\]/)
   assert.match(kept, /中间省略/)
-  assert.match(shorten('a'.repeat(100), 10), /中间省略/)
-  assert.ok(shorten('a'.repeat(100), 10).length < 100, 'still bounded')
+  assert.ok(kept.length <= 300, 'the marker is inside the budget')
+  // A single paragraph keeps its intact opening rather than being split into
+  // two halves — that is what a user-message preview needs.
+  const single = '一整段没有换行的话'.repeat(40)
+  const cut = shorten(single, 300)
+  assert.ok(cut.startsWith('一整段没有换行的话'))
+  assert.ok(cut.length <= 300)
+  assert.match(cut, /中间省略/)
+  assert.equal(shorten('a'.repeat(100), 10).includes('中间省略'), true)
   assert.equal(shorten('开头是背景说明。\n\n结论在最后一段，必须保留。', 40), '开头是背景说明。\n\n结论在最后一段，必须保留。', 'short text is untouched')
 })
 
