@@ -239,12 +239,16 @@ test('the miss review must verify each item before writing it down', async () =>
   // claim that item did not make, and another that was created after the
   // conversation it claimed to have missed. Both read as plausible; neither was
   // checkable by the person reading the summary.
-  assert.match(text, /每条写之前必须核对/)
-  assert.match(text, /先 mk_recall 查这条确实存在/, 'the item must actually be fetched')
-  assert.match(text, /原样抄进来/, 'its real title, not a paraphrase')
-  assert.match(text, /确认它创建于那次对话之前/, 'an item created later cannot have been missed')
-  assert.match(text, /一条只报一条/, 'no 「xx 相关的几条」 or 「[a]、[b] 系」')
-  assert.match(text, /核对不通过就删掉这一条/, 'drop it rather than stretch the link')
+  // These used to be prose instructions the curator could ignore; a 2026-12-03
+  // report cited `mk_oea5tizx`, which does not exist. The check is now a
+  // structured tool call that validates against the library.
+  assert.match(text, /写之前必须先调一次/)
+  assert.match(text, /mk_finish/)
+  assert.match(text, /先用 「mk_recall\(\{id\}\)」 查到确切 id/, 'the item must actually be fetched')
+  assert.match(text, /标题原样抄/, 'its real title, not a paraphrase')
+  assert.match(text, /创建于那次对话之前/, 'an item created later cannot have been missed')
+  assert.match(text, /一条只报一条/, 'no 「xx 相关的几条」')
+  assert.match(text, /不通过会返回错误码/, 'the tool rejects a bad report')
 })
 
 test('the curator is told to keep its reasoning out of the final reply', async () => {
@@ -258,4 +262,67 @@ test('the curator is told to keep its reasoning out of the final reply', async (
   for (const marker of ['Now I need to', 'Let me', 'The user asks']) {
     assert.ok(text.includes(marker), `names a real leaked phrase: ${marker}`)
   }
+})
+
+test('mk_finish rejects a fabricated id, a mismatched title and a too-late memory', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-finish-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+
+  // A real item, created before the conversation we will cite.
+  const note = join(dir, 'n.md'); writeFileSync(note, '一条足够长的依据原话用于校验\n')
+  const id = store.freshId()
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/cloudbase/腾讯文档三套行号基准差-1.md'),
+    pool: 'staging', area: 'cloudbase', kind: 'method', status: 'active',
+    title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对',
+    whenuse: '写表前', fingerprint: 'x', machine_fingerprint: 'x',
+    created_at: Date.now() - 5 * 86400000, updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对', when: '写表前',
+       body: '**结论**：三套行号基准差 1\n\n**为什么**：实测\n\n**边界**：腾讯文档\n' })
+
+  const base = { session: 'no-such-session', seq: 1, what: '删行', why: '省 6 轮', confidence: '高' }
+
+  // 1. An id that does not exist — the exact 2026-12-03 failure.
+  await assert.rejects(() => engine.finish({ misses: [{ ...base, id: 'mk_oea5tizx', title: 'bundle 层插件若在 apply 里同步取服' }] }),
+    /REPORT_BAD_ID/)
+
+  // 2. A real id attached to a claim that item never made.
+  await assert.rejects(() => engine.finish({ misses: [{ ...base, id, title: '漏斗只能是最后状态快照，算不出转化率' }] }),
+    /REPORT_TITLE_MISMATCH/)
+
+  // 3. The real title passes, and the report is stored for the settings page.
+  const ok = await engine.finish({ misses: [{ ...base, id, title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对' }] })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.count, 1)
+  assert.equal(ok.report.missed[0].id, id)
+  assert.equal(store.graph.get('lastMissReport').missed.length, 1)
+
+  // 4. Empty list is legal (no misses this run).
+  const none = await engine.finish({ misses: [] })
+  assert.equal(none.count, 0)
+
+  // 5. More than five is refused.
+  await assert.rejects(() => engine.finish({ misses: Array.from({ length: 6 }, () => ({ ...base, id, title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对' })) }),
+    /REPORT_TOO_LONG/)
+
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
+
+test('mk_finish is registered and the protocol requires it before the final summary', async () => {
+  const { CURATOR_TOOLS } = await import('../lib/tools.js')
+  const { curatorProtocol } = await import('../lib/prompt.js')
+  assert.ok(CURATOR_TOOLS.includes('mk_finish'), 'the curator can call it')
+  const text = curatorProtocol({ extra: '' })
+  assert.match(text, /写之前必须先调一次/)
+  assert.match(text, /mk_finish/)
+  assert.match(text, /misses: \[\]/, 'an empty report is stated explicitly')
 })

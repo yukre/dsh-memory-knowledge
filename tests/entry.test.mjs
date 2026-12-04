@@ -112,11 +112,11 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-withTools('registers three day tools and seven curator tools with visibility rules', async () => {
+withTools('registers three day tools and eight curator tools with visibility rules', async () => {
   apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } })
   await settle(200)
   const names = [...host.tools.keys()].sort()
-  assert.deepEqual(names, ['mk_done', 'mk_excerpt', 'mk_feedback', 'mk_import', 'mk_next', 'mk_recall', 'mk_remember', 'mk_status', 'mk_undo', 'mk_write'])
+  assert.deepEqual(names, ['mk_done', 'mk_excerpt', 'mk_feedback', 'mk_finish', 'mk_import', 'mk_next', 'mk_recall', 'mk_remember', 'mk_status', 'mk_undo', 'mk_write'])
   const day = makeAgent(host, { id: 's-day', cwd: '/tmp/mk-acceptance' })
   const curator = makeAgent(host, { id: 's-cur', cwd: join(root, 'workspace') })
   const sub = makeAgent(host, { id: 's-sub', cwd: '/tmp/mk-acceptance', origin: 'subagent', delegationDepth: 1 })
@@ -124,7 +124,7 @@ withTools('registers three day tools and seven curator tools with visibility rul
   for (const agent of [day, curator, sub, outside]) await host.ctx.emit('agent/created', { agent })
   const visible = agent => [...host.tools.values()].filter(({ options }) => options.when === undefined || options.when({ agent })).map(({ definition }) => definition.name).sort()
   assert.deepEqual(visible(day), ['mk_feedback', 'mk_recall', 'mk_remember'])
-  assert.equal(visible(curator).length, 10)
+  assert.equal(visible(curator).length, 11)
   assert.deepEqual(visible(sub), ['mk_recall'], 'sub-agents only recall')
 })
 
