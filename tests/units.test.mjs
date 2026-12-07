@@ -328,6 +328,7 @@ test('mk_finish is registered and the protocol requires it before the final summ
   assert.match(text, /写之前必须先调一次/)
   assert.match(text, /mk_finish/)
   assert.match(text, /misses: \[\]/, 'an empty report is stated explicitly')
+  assert.match(text, /本次整理刚写入的/, 'same-run items are named as excluded')
 })
 
 test('a search hit shows the whole conclusion, not a 400-character hard cut', async () => {
@@ -461,5 +462,47 @@ test('mk_finish refuses the same item reported twice', async () => {
   await assert.rejects(() => engine.finish({ misses: [entry, entry] }), /REPORT_DUPLICATE/)
   // A missing id still reports the more useful error, not a duplicate.
   await assert.rejects(() => engine.finish({ misses: [{ ...entry, id: undefined }, { ...entry, id: undefined }] }), /REPORT_BAD_ID/)
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
+
+test('mk_finish refuses items written by the same curation run', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-samerun-'))
+  let clock = Date.now()
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => clock })
+  await store.open()
+  const engine = new Engine(store, { sessionQuery: () => ({ readSession: async () => ({ events: [{ seq: 7, time: clock + 86400000 }] }) }) })
+
+  // An old item, written well before the run started.
+  clock = Date.now() - 5 * 86400000
+  const mk = title => {
+    const id = store.freshId()
+    store.writeItem({
+      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      kind: 'method', status: 'active', title, whenuse: 'x', fingerprint: 'x',
+      machine_fingerprint: 'x', created_at: clock, updated_at: clock,
+      human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+    }, { title, when: 'x', body: '**结论**：某结论\n\n**为什么**：实测\n\n**边界**：x\n' })
+    return id
+  }
+  const old = mk('旧条目：方案页副句要短引导')
+  const entry = id => ({ id, title: id === old ? '旧条目：方案页副句要短引导' : '本轮新写的条目',
+    session: 'any', seq: 7, what: '改文案', why: '省 3 轮', confidence: '高' })
+
+  clock = Date.now()
+  engine.beginRun()                    // runStartedAtForReport = now
+  const fresh = mk('本轮新写的条目')     // created_at >= runStart
+
+  await assert.rejects(() => engine.finish({ misses: [entry(fresh)] }), /REPORT_SAME_RUN/)
+  // The old item is unaffected and passes normally.
+  const ok = await engine.finish({ misses: [entry(old)] })
+  assert.equal(ok.count, 1)
+  assert.equal(ok.report.missed[0].id, old)
+
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
