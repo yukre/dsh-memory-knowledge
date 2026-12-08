@@ -506,3 +506,42 @@ test('mk_finish refuses items written by the same curation run', async () => {
 
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
+
+test('search results carry only a hint of related items, not the full list', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-lean-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const add = title => {
+    const id = store.freshId()
+    store.writeItem({
+      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      kind: 'fact', status: 'active', title, whenuse: 'x', fingerprint: 'x',
+      machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+      human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+    }, { title, when: 'x', body: '**结论**：某结论\n\n**为什么**：实测\n\n**边界**：x\n' })
+    return id
+  }
+  const main = add('主条目')
+  const rels = [add('关联一'), add('关联二'), add('关联三')]
+  for (const r of rels) store.graph.addEdge({ from: main, to: r, type: "related", by: "test" }, Date.now())
+  const hits = await engine.recall({ query: '主条目' })
+  const hit = hits.items.find(i => i.id === main)
+  assert.ok(hit, 'the item is found')
+  assert.ok(hit.related.length <= 2, 'at most two related ids as a hint')
+  for (const rel of hit.related) {
+    assert.equal(typeof rel.id, 'string')
+    assert.equal(rel.title, undefined, 'no titles in the search response')
+    assert.equal(rel.type, undefined, 'no types in the search response')
+  }
+  // Opening the item still gives the full related list for those who need it.
+  const full = await engine.recall({ id: main })
+  assert.ok(full.related.length >= 3, 'mk_recall({id}) still returns the full picture')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
