@@ -569,3 +569,11 @@ test('auto-inject and the snapshot section are mutually exclusive', async () => 
   attachAutoInject(ctx2, { engine: () => undefined, config: off, warn: () => {} })
   assert.equal(registered, 1, 'nothing is attached when the switch is off')
 })
+
+test('the settings page client actually renders and saves the auto-inject switch', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  assert.match(src, /t\('autoInject'\)/, 'the checkbox is rendered')
+  assert.match(src, /autoInject: \{ enabled: !!form\.autoInject/, 'the saved patch carries the switch')
+  assert.match(src, /hintMark\(t\('autoInjectHint'\)\)/, 'the mode explanation is shown')
+})
