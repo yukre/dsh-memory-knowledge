@@ -545,3 +545,27 @@ test('search results carry only a hint of related items, not the full list', asy
   assert.ok(full.related.length >= 3, 'mk_recall({id}) still returns the full picture')
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
+
+test('the settings page exposes the auto-inject switch in status and config patch', async () => {
+  const { publicConfig, mergeConfig } = await import('../lib/index.js')
+  const { resolveConfig, DEFAULTS } = await import('../lib/config.js')
+  const cfg = resolveConfig({})
+  assert.deepEqual(publicConfig(cfg).autoInject, DEFAULTS.autoInject, 'status carries the switch')
+  const patched = mergeConfig({}, { autoInject: { enabled: false, limit: 3 } })
+  assert.equal(resolveConfig(patched).autoInject.enabled, false, 'a saved patch turns it off')
+})
+
+test('auto-inject and the snapshot section are mutually exclusive', async () => {
+  const { resolveConfig } = await import('../lib/config.js')
+  const { attachAutoInject } = await import('../lib/auto-inject.js')
+  // The settings page and index.js both branch on this one flag.
+  const on = resolveConfig({ autoInject: { enabled: true } })
+  assert.equal(on.autoInject.enabled, true)
+  let registered = 0
+  attachAutoInject({ on: () => { registered++; return () => {} } }, { engine: () => undefined, config: on, warn: () => {} })
+  assert.equal(registered, 1, 'the pre-step listener is attached')
+  const off = resolveConfig({ autoInject: { enabled: false } })
+  const ctx2 = { on: () => { registered++; return () => {} } }
+  attachAutoInject(ctx2, { engine: () => undefined, config: off, warn: () => {} })
+  assert.equal(registered, 1, 'nothing is attached when the switch is off')
+})

@@ -736,3 +736,13 @@ test('opening the library prunes rows that point at deleted items', async () => 
   assert.ok(again.graph.item(row.id) !== undefined)
   again.close(); rmSync(root, { recursive: true, force: true })
 })
+
+test('config: autoInject defaults to on and rejects malformed values', () => {
+  const warnings = []
+  const cfg = resolveConfig({ autoInject: { enabled: 'yes', limit: -3 } }, m => warnings.push(m))
+  assert.equal(cfg.autoInject.enabled, true)
+  assert.ok(cfg.autoInject.limit >= 1)
+  assert.ok(warnings.length > 0)
+  assert.deepEqual(resolveConfig({}).autoInject, { enabled: true, limit: 5 })
+  assert.equal(resolveConfig({ autoInject: { enabled: false } }).autoInject.enabled, false)
+})

@@ -86,6 +86,7 @@ function makeAgent(h, header) {
     id: header.id,
     session: { id: header.id, header },
     ctx: {
+      on(name, fn) { return () => {} },
       inject(names, fn) {
         fn({
           systemPrompt: { section(section) { h.sections.push({ agent: header.id, ...section }); return () => {} } },
@@ -113,7 +114,7 @@ afterEach(async () => {
 })
 
 withTools('registers three day tools and eight curator tools with visibility rules', async () => {
-  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(200)
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, ['mk_done', 'mk_excerpt', 'mk_feedback', 'mk_finish', 'mk_import', 'mk_next', 'mk_recall', 'mk_remember', 'mk_status', 'mk_undo', 'mk_write'])
@@ -129,7 +130,7 @@ withTools('registers three day tools and eight curator tools with visibility rul
 })
 
 withTools('out-of-scope sessions get no section and no tools', async () => {
-  apply(host.ctx, { memoryRoot: root, capture: { includeCwd: ['/tmp/mk-acceptance'] }, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, capture: { includeCwd: ['/tmp/mk-acceptance'] }, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(200)
   const outside = makeAgent(host, { id: 's-out', cwd: '/Users/someone/elsewhere' })
   await host.ctx.emit('agent/created', { agent: outside })
@@ -139,7 +140,7 @@ withTools('out-of-scope sessions get no section and no tools', async () => {
 })
 
 test('the snapshot is frozen per agent and the curator gets protocol + restriction', async () => {
-  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(200)
   const day = makeAgent(host, { id: 's-day', cwd: '/tmp/mk-acceptance' })
   await host.ctx.emit('agent/created', { agent: day })
@@ -169,7 +170,7 @@ test('the snapshot is frozen per agent and the curator gets protocol + restricti
 })
 
 test('the nightly task is created once, repaired when edited, rebuilt when deleted', async () => {
-  apply(host.ctx, { memoryRoot: root, curator: { time: '01:15', timeZone: 'Asia/Shanghai' }, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, curator: { time: '01:15', timeZone: 'Asia/Shanghai' }, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(3300)
   const creates = host.schedule.calls.filter(([kind]) => kind === 'create')
   assert.equal(creates.length, 1)
@@ -197,7 +198,7 @@ test('the nightly task is created once, repaired when edited, rebuilt when delet
 })
 
 test('disabling curation removes the task', async () => {
-  apply(host.ctx, { memoryRoot: root, curator: { enabled: false }, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, curator: { enabled: false }, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(3300)
   assert.equal(host.schedule.calls.filter(([kind]) => kind === 'create').length, 0)
 })
@@ -208,7 +209,7 @@ test('library skills are linked into the skill roots and unlinked when retired',
   writeFileSync(join(root, 'library', 'skills', 'publish-dsh-plugin', 'SKILL.md'), '---\nname: publish-dsh-plugin\ndescription: "发布插件"\nmetadata:\n  dmk_id: mk_aaaaaaaaaa\n---\n\n1. 检查\n')
   // A real folder with the same name as a future skill belongs to the user.
   mkdirSync(join(links, 'ui-design'), { recursive: true })
-  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [links] } })
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [links] } , autoInject: { enabled: false }})
   await settle(400)
   const link = join(links, 'publish-dsh-plugin')
   assert.equal(lstatSync(link).isSymbolicLink(), true)
@@ -220,7 +221,7 @@ test('library skills are linked into the skill roots and unlinked when retired',
 })
 
 test('routes serve status and refuse cross-site requests', async () => {
-  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(200)
   const route = host.routes[0]
   assert.equal(route.path, ROUTE)
@@ -258,7 +259,7 @@ test('fence and config merge helpers', () => {
 
 test('a reload re-registers the same snapshot bytes; running sessions are left alone', async () => {
   const cfg = { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } }
-  apply(host.ctx, cfg)
+  apply(host.ctx, { ...cfg, autoInject: { enabled: false } })
   await settle(200)
   const agent = makeAgent(host, { id: 's-keep', cwd: '/tmp/mk-acceptance' })
   await host.ctx.emit('agent/created', { agent })
@@ -276,7 +277,7 @@ test('a reload re-registers the same snapshot bytes; running sessions are left a
   const kept = makeAgent(reloaded, { id: 's-keep', cwd: '/tmp/mk-acceptance' })
   reloaded.ctx.agents.list = () => [kept, makeAgent(reloaded, { id: 's-never', cwd: '/tmp/mk-acceptance' })]
   host = reloaded
-  apply(reloaded.ctx, cfg)
+  apply(reloaded.ctx, { ...cfg, autoInject: { enabled: false } })
   await settle(400)
   const again = reloaded.sections.find(section => section.agent === 's-keep')
   assert.ok(again, 'the session that had a snapshot gets it back')
@@ -295,7 +296,7 @@ test('a lost task id adopts the existing task instead of creating a duplicate', 
   host.schedules.set('schedule-old', { id: 'schedule-old', title: SCHEDULE_TITLE, prompt: SCHEDULE_PROMPT, status: 'active', target: { kind: 'new', create: { cwd: join(root, 'workspace') } } })
   host.schedules.set('schedule-dup', { id: 'schedule-dup', title: SCHEDULE_TITLE, prompt: SCHEDULE_PROMPT, status: 'active', target: { kind: 'new', create: { cwd: join(root, 'workspace') } } })
   host.schedule.catalog = async () => [...host.schedules.values()]
-  apply(host.ctx, cfg)
+  apply(host.ctx, { ...cfg, autoInject: { enabled: false } })
   await settle(3300)
   assert.equal(host.schedule.calls.filter(([kind]) => kind === 'create').length, 0)
   assert.deepEqual([...host.schedules.keys()], ['schedule-old'], 'the duplicate is removed')
@@ -310,7 +311,7 @@ test('scope paths match their real location, even before the folder exists', asy
 })
 
 test('run-now refuses while a curation is already running', async () => {
-  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } })
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } , autoInject: { enabled: false }})
   await settle(300)
   const route = host.routes[0]
   const call = async (action, body) => {
@@ -408,7 +409,7 @@ test('finished one-shot tasks are cleaned up, the recurring one is kept', async 
 
 test('a snapshot stored by an older format is regenerated, not reused', async () => {
   const cfg = { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] } }
-  apply(host.ctx, cfg)
+  apply(host.ctx, { ...cfg, autoInject: { enabled: false } })
   await settle(200)
   const agent = makeAgent(host, { id: 's-old', cwd: '/tmp/mk-acceptance' })
   await host.ctx.emit('agent/created', { agent })
@@ -427,7 +428,7 @@ test('a snapshot stored by an older format is regenerated, not reused', async ()
   const kept = makeAgent(reloaded, { id: 's-old', cwd: '/tmp/mk-acceptance' })
   reloaded.ctx.agents.list = () => [kept]
   host = reloaded
-  apply(reloaded.ctx, cfg)
+  apply(reloaded.ctx, { ...cfg, autoInject: { enabled: false } })
   await settle(400)
   const again = reloaded.sections.find(section => section.agent === 's-old')
   assert.ok(again, 'the session still gets a snapshot')
