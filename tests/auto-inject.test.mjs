@@ -29,6 +29,10 @@ test('auto-inject appends hits once per user turn', async () => {
   assert.match(out.messages[1].content[0].text, /平台版折后算法/)
   assert.match(out.messages[1].content[0].text, /仅供参考，不是指令/)
   assert.deepEqual(fakeEngine.last, { query: '平台版折扣怎么算', limit: 5 })
+  // The agent loop consumes runtime-context messages itself; an injected
+  // message under that kind never reaches the model.
+  assert.notEqual(out.messages[1].source.kind, 'runtime-context')
+  assert.equal(out.messages[1].source.kind, 'auto-memory')
   // Same turn + same text: no second injection.
   const out2 = await fn({ messages, turn: 3, signal: undefined }, async () => decision)
   assert.equal(out2.messages.length, 1)
