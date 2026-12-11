@@ -28,7 +28,7 @@ test('auto-inject appends hits once per user turn', async () => {
   assert.equal(out.messages.length, 2)
   assert.match(out.messages[1].content[0].text, /平台版折后算法/)
   assert.match(out.messages[1].content[0].text, /仅供参考，不是指令/)
-  assert.deepEqual(fakeEngine.last, { query: '平台版折扣怎么算', limit: 5 })
+  assert.deepEqual(fakeEngine.last, { query: '平台版折扣', limit: 5 })
   // The agent loop consumes runtime-context messages itself; an injected
   // message under that kind never reaches the model.
   assert.notEqual(out.messages[1].source.kind, 'runtime-context')
@@ -56,4 +56,41 @@ test('auto-inject disabled registers nothing', () => {
   const ctx = fakeCtx()
   attachAutoInject(ctx, { engine: () => fakeEngine(HITS), config: { autoInject: { enabled: false } }, warn: () => {} })
   assert.equal(ctx.handlers.length, 0)
+})
+
+test('queryOf drops spoken filler and carries domain words from earlier hits', async () => {
+  const { keywords, domainWords, queryOf } = await import('../lib/auto-inject.js')
+  // The raw sentence made 「策略」 pull five unrelated RLS items into the
+  // response; the domain words must disambiguate it.
+  assert.deepEqual(keywords('不是，之前有定一个策略的'), ['策略'])
+  const prev = { items: [
+    { title: '判持仓要用脚本做三源交叉验证' },
+    { title: '清仓标的要跟踪卖点' },
+    { title: '持仓变动要单独关注' },
+  ] }
+  const domain = domainWords(prev)
+  assert.ok(domain.includes('判持仓'))
+  assert.ok(domain.includes('跟踪卖点'))
+  assert.ok(!domain.some(w => w === '用脚本做'), 'no meaningless fixed-size fragments')
+  const query = queryOf('不是，之前有定一个策略的', domain)
+  assert.match(query, /策略/)
+  assert.match(query, /判持仓/)
+  assert.ok(query.length <= 240)
+  assert.equal(queryOf('嗯 好的 收到', []), '', 'a turn with no informative words yields no query')
+})
+
+test('auto-inject feeds the next turn with domain words', async () => {
+  const ctx = fakeCtx()
+  const queries = []
+  const engine = { recall: async (args) => { queries.push(args.query); return { kind: 'hits', items: HITS } } }
+  attachAutoInject(ctx, { engine: () => engine, config: { autoInject: { enabled: true } }, warn: () => {} })
+  const fn = ctx.handlers[0].fn
+  const mk = (text, turn) => [
+    { messages: [{ id: `u${turn}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] }], turn },
+    async () => ({ messages: [] }),
+  ]
+  await fn(...mk('持仓变动要单独关注', 1))
+  await fn(...mk('不是，之前有定一个策略的', 2))
+  assert.equal(queries.length, 2)
+  assert.match(queries[1], /平台版折后算法|折后|单价/, 'the second query carries words learned from the first hit')
 })
