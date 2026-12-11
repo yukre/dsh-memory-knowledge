@@ -743,6 +743,6 @@ test('config: autoInject defaults to on and rejects malformed values', () => {
   assert.equal(cfg.autoInject.enabled, true)
   assert.ok(cfg.autoInject.limit >= 1)
   assert.ok(warnings.length > 0)
-  assert.deepEqual(resolveConfig({}).autoInject, { enabled: true, limit: 5 })
+  assert.deepEqual(resolveConfig({}).autoInject, { enabled: true, mode: 'auto', limit: 5 })
   assert.equal(resolveConfig({ autoInject: { enabled: false } }).autoInject.enabled, false)
 })
