@@ -74,8 +74,12 @@ test('queryOf drops spoken filler and carries domain words from earlier hits', a
   assert.ok(!domain.some(w => w === '用脚本做'), 'no meaningless fixed-size fragments')
   const query = queryOf('不是，之前有定一个策略的', domain)
   assert.match(query, /策略/)
-  assert.match(query, /判持仓/)
+  assert.match(query, /判持仓/, 'a lone ambiguous pointer gets two domain words')
   assert.ok(query.length <= 240)
+  // Domain words must NOT dominate an ordinary turn, otherwise the same five
+  // items come back every turn regardless of the question.
+  assert.equal(queryOf('实际测试跑下看看', domain), '实际测试跑下')
+  assert.equal(queryOf('V1 止盈策略的口径是什么', domain), 'V1 止盈策略 口径是')
   assert.equal(queryOf('嗯 好的 收到', []), '', 'a turn with no informative words yields no query')
 })
 
