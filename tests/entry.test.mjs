@@ -69,7 +69,7 @@ function makeHost() {
       return {
         schedule,
         sessionQuery: { async listSessions() { return [] }, async readSession() { return { events: [] } }, async readTitle() { return { title: '' } } },
-        workspaceRegistry: { async resolveByPath(path) { return workspaces.find(w => w.path === path) }, async create(path, title) { const w = { path, title }; workspaces.push(w); return w } },
+        workspaceRegistry: { async resolveByPath(path) { return workspaces.find(w => w.path === path) }, async create(path, title) { const w = { id: `ws-${workspaces.length + 1}`, path, title }; workspaces.push(w); return w } },
         sandboxPolicy: { registerWritableRoot() { return () => {} } },
       }[name]
     },
@@ -178,7 +178,7 @@ test('the nightly task is created once, repaired when edited, rebuilt when delet
   assert.equal(request.title, SCHEDULE_TITLE)
   assert.equal(request.prompt, SCHEDULE_PROMPT)
   assert.deepEqual(request.timing, { kind: 'daily', daily: { time: '01:15:00', time_zone: 'Asia/Shanghai' } })
-  assert.deepEqual(request.target, { kind: 'new', create: { cwd: join(root, 'workspace') } })
+  assert.deepEqual(request.target, { kind: 'new', create: { workspaceId: host.workspaces[0].id } })
   assert.equal(host.workspaces[0].path, join(root, 'workspace'))
   const id = [...host.schedules.keys()][0]
 
@@ -195,6 +195,24 @@ test('the nightly task is created once, repaired when edited, rebuilt when delet
   await host.ctx.emit('schedule/changed')
   await settle(700)
   assert.equal(host.schedules.size, 1, 'rebuilt after deletion')
+})
+
+test('a workspaceId target chosen in the Automation page is not reverted to cwd', async () => {
+  apply(host.ctx, { memoryRoot: root, curator: { time: '01:15', timeZone: 'Asia/Shanghai' }, skills: { linkTargets: [join(root, 'links')] }, autoInject: { enabled: false } })
+  await settle(3300)
+  const id = [...host.schedules.keys()][0]
+  const wsId = host.workspaces[0].id
+  assert.ok(wsId, 'the workspace has an id')
+
+  // What the Automation page writes when the user picks 记忆整理: a workspace
+  // destination. reconcile used to treat that as wrong (create.cwd was absent)
+  // and put the task back to 未分组 one second later.
+  host.schedules.set(id, { ...host.schedules.get(id), target: { kind: 'new', create: { workspaceId: wsId } } })
+  await host.ctx.emit('schedule/changed')
+  await settle(700)
+  const kept = host.schedules.get(id)
+  assert.deepEqual(kept.target, { kind: 'new', create: { workspaceId: wsId } }, 'workspaceId target is kept')
+  assert.equal(host.schedule.calls.filter(([kind]) => kind === 'edit').length, 0, 'no repair edit fired')
 })
 
 test('disabling curation removes the task', async () => {
