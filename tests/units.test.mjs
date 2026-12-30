@@ -620,3 +620,79 @@ test('a long or reasoning-bearing conclusion warns without being refused', async
   assert.ok(Array.isArray(result.warnings) && result.warnings.length > 0, 'the warning rides along')
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
+
+test('a curator search omits cite lines; a daytime search keeps them', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-lean2-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const id = store.freshId()
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    kind: 'fact', status: 'active', title: '平台版折后算法', whenuse: '算价时',
+    fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title: '平台版折后算法', when: '算价时', body: '**结论**：折后 = 10000 × 折扣\n\n**为什么**：实测\n\n**边界**：x\n' })
+
+  const full = await engine.recall({ query: '平台版折后算法' })
+  assert.ok(typeof full.items[0].cite === 'string' && full.items[0].cite.includes('参考：'), 'daytime keeps the cite line')
+  const lean = await engine.recall({ query: '平台版折后算法', lean: true })
+  assert.equal(lean.items[0].cite, undefined, 'the curator gets no cite line')
+  assert.equal(lean.items[0].id, id, 'everything else is identical')
+  assert.equal(lean.items[0].title, full.items[0].title)
+  assert.equal(lean.items[0].snippet, full.items[0].snippet)
+  // Opening by id still returns the cite line for whoever needs it.
+  const opened = await engine.recall({ id })
+  assert.ok(opened.cite.includes('参考：'))
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
+
+test('short citation marks expand into the full line the scanner recognises', async () => {
+  const { markedIds, expandMark } = await import('../lib/cite-expand.js')
+  const text = '结论在这里。\n\n参考：[mk_dka256yry2] CloudBase 对接企业 SSO 的自定义登录流程'
+  assert.deepEqual(markedIds(text), ['mk_dka256yry2'])
+  assert.deepEqual(markedIds('没有引用'), [])
+  const line = '参考：[CloudBase 对接企业 SSO 的自定义登录流程](</abs/a.md>)（记忆 · 依据：文件 x.md 第 1 行）'
+  const out = expandMark(text, 'mk_dka256yry2', line)
+  assert.ok(out.includes('</abs/a.md>)'), 'the path is present after expansion')
+  assert.ok(!out.includes('[mk_dka256yry2]'), 'the short mark is gone')
+  // Two marks in one reply both expand.
+  const two = '参考：[mk_aaaaaaaaaa] A\n参考：[mk_bbbbbbbbbb] B'
+  assert.deepEqual(markedIds(two), ['mk_aaaaaaaaaa', 'mk_bbbbbbbbbb'])
+})
+
+test('an unexpanded short mark still votes when the curator reads the session', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-markvote-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const id = store.freshId()
+  store.writeItem({
+    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    kind: 'fact', status: 'active', title: '平台版折后算法', whenuse: '算价时',
+    fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
+    human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
+  }, { title: '平台版折后算法', when: '算价时', body: '**结论**：折后 = 10000 × 折扣\n\n**为什么**：实测\n\n**边界**：x\n' })
+
+  const { citedIds } = await import('../lib/digest.js')
+  assert.deepEqual(citedIds('参考：[mk_xxxxxxxxxx] 标题'), ['mk_xxxxxxxxxx'])
+  assert.deepEqual(citedIds('参考：[标题](</abs/a.md>)'), [], 'a full line is not a short mark')
+  // The vote path resolves an id without needing any path.
+  const row = engine.graph.item(id)
+  assert.equal(row.id, id)
+  engine.graph.addUse({ itemId: id, sessionId: 's1', seq: 1 }, Date.now())
+  assert.equal(engine.graph.uses(id).length, 1, 'an id-only citation votes')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
