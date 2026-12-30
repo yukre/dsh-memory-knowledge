@@ -124,11 +124,13 @@ withTools('registers three day tools and eight curator tools with visibility rul
   const outside = makeAgent(host, { id: 's-out', cwd: '/Users/someone/elsewhere' })
   for (const agent of [day, curator, sub, outside]) await host.ctx.emit('agent/created', { agent })
   const visible = agent => [...host.tools.values()].filter(({ options }) => options.when === undefined || options.when({ agent })).map(({ definition }) => definition.name).sort()
-  assert.deepEqual(visible(day), ['mk_feedback', 'mk_recall', 'mk_remember'])
+  // mk_write is the only path that lands in the short pool, which is what
+  // 「先入短期记忆」 needs; mk_status is read-only.
+  assert.deepEqual(visible(day), ['mk_feedback', 'mk_recall', 'mk_remember', 'mk_status', 'mk_write'])
   assert.equal(visible(curator).length, 11)
   // A subagent is its own session with its own judgement: it cites, and its
   // citation is that session's vote, so it needs feedback as well as recall.
-  assert.deepEqual(visible(sub), ['mk_feedback', 'mk_recall', 'mk_remember'], 'sub-agents recall, cite and vote')
+  assert.deepEqual(visible(sub), ['mk_feedback', 'mk_recall', 'mk_remember', 'mk_status'], 'sub-agents recall, cite, vote and look; they do not write')
 })
 
 withTools('out-of-scope sessions get no section and no tools', async () => {
@@ -468,12 +470,10 @@ withTools('a curation tool refuses a non-curator caller at run time', async () =
   // runs, so an empty object would fail on the schema instead of on the guard.
   const args = {
     mk_next: {},
-    mk_status: {},
     mk_excerpt: { sessionId: 's', fromSeq: 1, toSeq: 2 },
     mk_import: { path: '/tmp/nothing.md' },
     mk_undo: { change: 'c_none' },
     mk_finish: { misses: [] },
-    mk_write: { op: 'add' },
     mk_done: { unit: { kind: 'session', ref: 's' } },
   }
   for (const [name, value] of Object.entries(args)) {
@@ -488,9 +488,9 @@ withTools('a curation tool refuses a non-curator caller at run time', async () =
   // exactly what isCurator reads. `origin` decides, not the cwd.
   const subInWorkspace = makeAgent(host, { id: 's-sub-ws', cwd: join(root, 'workspace'), origin: 'subagent', delegationDepth: 1 })
   await host.ctx.emit('agent/created', { agent: subInWorkspace })
-  for (const name of ['mk_write', 'mk_undo', 'mk_status']) {
+  for (const name of ['mk_write', 'mk_undo', 'mk_next']) {
     const { definition } = host.tools.get(name)
-    const result = await definition.execute(args[name], { agent: subInWorkspace })
+    const result = await definition.execute(name === 'mk_write' ? { op: 'add' } : (args[name] ?? {}), { agent: subInWorkspace })
     assert.equal(result?.code, 'NOT_CURATOR', `${name} refuses a subagent even inside the workspace`)
   }
   // The curator still runs them: the guard must not break real curation.
@@ -509,4 +509,21 @@ withTools('the subagent snapshot tells it to cite and to vote', async () => {
   assert.match(text, /就在末尾原样附上它的「参考：」行/, 'a subagent is told to cite')
   assert.match(text, /mk_feedback/, 'a subagent is told it may vote')
   assert.doesNotMatch(text, /用户要你记住时/, 'a subagent is not told to write memories')
+})
+
+withTools('an ordinary session writes short-term items and reads the library status', async () => {
+  apply(host.ctx, { memoryRoot: root, autoInject: { enabled: false } })
+  await settle(200)
+  const day = makeAgent(host, { id: 's-day', cwd: '/tmp/mk-acceptance' })
+  await host.ctx.emit('agent/created', { agent: day })
+  // A read-only call must not be refused for not being the curator.
+  const status = await host.tools.get('mk_status').definition.execute({}, { agent: day })
+  assert.notEqual(status?.code, 'NOT_CURATOR', 'mk_status is open to every session')
+  // mk_write is the short-pool path ordinary sessions rely on.
+  const written = await host.tools.get('mk_write').definition.execute({
+    op: 'add', kind: 'fact', claim: '客户询价时先给套餐对比', why: '先给套餐能让客户建立价格区间', scope: '中小客户', when: '客户询价时',
+    confirmedBy: 'inferred', area: 'cloudbase', title: '询价顺序',
+    evidence: [{ kind: 'session', sessionId: 's-day', seq: 1, quote: '客户询价时先给套餐对比' }],
+  }, { agent: day })
+  assert.notEqual(written?.code, 'NOT_CURATOR', 'an ordinary session may write a short-term item')
 })
