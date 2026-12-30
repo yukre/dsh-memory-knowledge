@@ -189,7 +189,7 @@ test('recall: query hits, browse by area, open by id with one-hop relations', as
   const hits = await engine.recall({ query: 'CU 计费' })
   assert.equal(hits.items[0].id, b.id)
   assert.equal(hits.items[0].pool, 'staging')
-  assert.match(hits.items[0].cite, /待验证/)
+  assert.match(hits.items[0].cite, /短期/)
   assert.equal(hits.items[0].related[0].id, a.id)
   const browse = await engine.recall({ area: 'cloudbase' })
   assert.equal(browse.kind, 'browse')
@@ -226,7 +226,7 @@ test('votes: citations from other sessions, verified, then promotion', async () 
   const path = staged.path
   // Two other sessions cite it; the next human message does not object.
   for (const id of ['u1', 'u2']) session(id, [
-    { user: '客户问价格怎么讲', assistant: `先给套餐对比。\n参考：[询价](<${path}>)（待验证）` },
+    { user: '客户问价格怎么讲', assistant: `先给套餐对比。\n参考：[询价](<${path}>)（短期）` },
     { user: '好的谢谢', assistant: '不客气' },
   ])
   // The source session citing itself must not count.
