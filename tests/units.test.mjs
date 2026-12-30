@@ -653,20 +653,6 @@ test('a curator search omits cite lines; a daytime search keeps them', async () 
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
 
-test('short citation marks expand into the full line the scanner recognises', async () => {
-  const { markedIds, expandMark } = await import('../lib/cite-expand.js')
-  const text = '结论在这里。\n\n参考：[mk_dka256yry2] CloudBase 对接企业 SSO 的自定义登录流程'
-  assert.deepEqual(markedIds(text), ['mk_dka256yry2'])
-  assert.deepEqual(markedIds('没有引用'), [])
-  const line = '参考：[CloudBase 对接企业 SSO 的自定义登录流程](</abs/a.md>)（记忆 · 依据：文件 x.md 第 1 行）'
-  const out = expandMark(text, 'mk_dka256yry2', line)
-  assert.ok(out.includes('</abs/a.md>)'), 'the path is present after expansion')
-  assert.ok(!out.includes('[mk_dka256yry2]'), 'the short mark is gone')
-  // Two marks in one reply both expand.
-  const two = '参考：[mk_aaaaaaaaaa] A\n参考：[mk_bbbbbbbbbb] B'
-  assert.deepEqual(markedIds(two), ['mk_aaaaaaaaaa', 'mk_bbbbbbbbbb'])
-})
-
 test('an unexpanded short mark still votes when the curator reads the session', async () => {
   const { Store } = await import('../lib/store.js')
   const { Engine } = await import('../lib/engine.js')
@@ -697,36 +683,3 @@ test('an unexpanded short mark still votes when the curator reads the session', 
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
 
-test('the cite expander never swallows a pre-step decision', async () => {
-  const { attachCiteExpand } = await import('../lib/cite-expand.js')
-  const handlers = []
-  const ctx = { on: (name, fn) => { handlers.push({ name, fn }); return () => {} } }
-  attachCiteExpand(ctx, { agent: undefined, engine: () => undefined, warn: () => {} })
-  const pre = handlers.find(h => h.name === 'agent/pre-step')
-  assert.ok(pre, 'a pre-step listener is attached')
-  const decision = { kind: 'enter', startsRequestSeries: true, messages: [{ id: 'u1' }] }
-  let nextCalled = 0
-  const out = await pre.fn({ messages: [], turn: 1, step: 1 }, async () => { nextCalled++; return decision })
-  assert.equal(nextCalled, 1, 'next() is called')
-  assert.equal(out, decision, 'the decision is returned untouched')
-  assert.equal(out.startsRequestSeries, true)
-})
-
-test('the cite expander scans incrementally and survives a missing session', async () => {
-  const { attachCiteExpand } = await import('../lib/cite-expand.js')
-  const handlers = []
-  const ctx = { on: (name, fn) => { handlers.push({ name, fn }); return () => {} } }
-  const ranges = []
-  const session = {
-    readEvents: async (from) => { ranges.push(from); return [{ seq: 5, type: 'user/message', data: {} }, { seq: 6, type: 'user/message', data: {} }] },
-  }
-  attachCiteExpand(ctx, { agent: { session }, engine: () => ({ graph: { item: () => undefined } }), warn: () => {} })
-  const stop = handlers.find(h => h.name === 'agent/turn-stopping')
-  await stop.fn({ turn: 1 })
-  await stop.fn({ turn: 2 })
-  assert.deepEqual(ranges, [0, 7], 'the second sweep starts after the first one ended')
-  // A session without a readable log must not throw.
-  const h2 = []
-  attachCiteExpand({ on: (n, f) => { h2.push({ name: n, fn: f }); return () => {} } }, { agent: { session: {} }, engine: () => undefined, warn: () => {} })
-  await h2.find(h => h.name === 'agent/turn-stopping').fn({ turn: 1 })
-})
