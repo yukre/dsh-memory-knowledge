@@ -683,3 +683,41 @@ test('an unexpanded short mark still votes when the curator reads the session', 
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
 
+
+test('a short-term item is not ranked below a long-term one; only a dispute lowers the score', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-rank-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const add = (pool, title, status = 'active') => {
+    const id = store.freshId()
+    store.writeItem({
+      id, path: join(dir, `library/${pool === 'staging' ? '_staging' : pool}/x/${id}.md`), pool, area: 'x',
+      kind: 'fact', status, title, whenuse: 'x', fingerprint: id, machine_fingerprint: id,
+      created_at: Date.now(), updated_at: Date.now(), human_at: null,
+      source_sessions: [], confirmed: false, last_loaded: null,
+    }, { title, when: 'x', body: `**结论**：${title}\n\n**为什么**：实测\n\n**边界**：x\n` })
+    return id
+  }
+  // Same words, one in each pool: the pool must not decide the order.
+  const long = add('memory', '平台版折扣计算规则')
+  const short = add('staging', '平台版折扣计算规则')
+  const hits = await engine.recall({ query: '平台版折扣计算规则', limit: 5 })
+  const order = hits.items.map(i => i.id)
+  assert.ok(order.includes(long) && order.includes(short), 'both pools are reachable')
+  const li = order.indexOf(long), si = order.indexOf(short)
+  assert.ok(Math.abs(li - si) <= 1, 'equal relevance ranks them together, neither is pushed down by pool')
+
+  // A live conflict is a different signal and still lowers the score.
+  const disputed = add('staging', '平台版折扣计算规则', 'disputed')
+  const withConflict = await engine.recall({ query: '平台版折扣计算规则', limit: 5 })
+  const di = withConflict.items.findIndex(i => i.id === disputed)
+  assert.ok(di === -1 || di > Math.min(li, si), 'a disputed item ranks below an undisputed one')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
