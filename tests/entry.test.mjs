@@ -126,7 +126,9 @@ withTools('registers three day tools and eight curator tools with visibility rul
   const visible = agent => [...host.tools.values()].filter(({ options }) => options.when === undefined || options.when({ agent })).map(({ definition }) => definition.name).sort()
   assert.deepEqual(visible(day), ['mk_feedback', 'mk_recall', 'mk_remember'])
   assert.equal(visible(curator).length, 11)
-  assert.deepEqual(visible(sub), ['mk_recall'], 'sub-agents only recall')
+  // A subagent is its own session with its own judgement: it cites, and its
+  // citation is that session's vote, so it needs feedback as well as recall.
+  assert.deepEqual(visible(sub), ['mk_feedback', 'mk_recall', 'mk_remember'], 'sub-agents recall, cite and vote')
 })
 
 withTools('out-of-scope sessions get no section and no tools', async () => {
@@ -452,4 +454,50 @@ test('a snapshot stored by an older format is regenerated, not reused', async ()
   assert.ok(again, 'the session still gets a snapshot')
   assert.equal(again.text(), current, 'the outdated stored text is replaced by the current format')
   assert.doesNotMatch(again.text(), /分类目录/)
+})
+
+withTools('a curation tool refuses a non-curator caller at run time', async () => {
+  apply(host.ctx, { memoryRoot: root, skills: { linkTargets: [join(root, 'links')] }, autoInject: { enabled: false } })
+  await settle(200)
+  const day = makeAgent(host, { id: 's-day', cwd: '/tmp/mk-acceptance' })
+  const sub = makeAgent(host, { id: 's-sub', cwd: '/tmp/mk-acceptance', origin: 'subagent', delegationDepth: 1 })
+  const curator = makeAgent(host, { id: 's-cur', cwd: join(root, 'workspace') })
+  for (const agent of [day, sub, curator]) await host.ctx.emit('agent/created', { agent })
+  // `when` has let a subagent reach these before, so the guard lives in execute.
+  // Arguments must satisfy each schema: the host validates them before execute
+  // runs, so an empty object would fail on the schema instead of on the guard.
+  const args = {
+    mk_next: {},
+    mk_status: {},
+    mk_excerpt: { sessionId: 's', fromSeq: 1, toSeq: 2 },
+    mk_import: { path: '/tmp/nothing.md' },
+    mk_undo: { change: 'c_none' },
+    mk_finish: { misses: [] },
+    mk_write: { op: 'add' },
+    mk_done: { unit: { kind: 'session', ref: 's' } },
+  }
+  for (const [name, value] of Object.entries(args)) {
+    const { definition } = host.tools.get(name)
+    for (const agent of [day, sub]) {
+      const result = await definition.execute(value, { agent })
+      assert.equal(result?.ok, false, `${name} refuses ${agent.id}`)
+      assert.equal(result?.code, 'NOT_CURATOR', `${name} names the reason for ${agent.id}`)
+    }
+  }
+  // The curator still runs them: the guard must not break real curation.
+  const { definition } = host.tools.get('mk_status')
+  const ok = await definition.execute({}, { agent: curator })
+  assert.notEqual(ok?.code, 'NOT_CURATOR', 'the curator passes the guard')
+})
+
+withTools('the subagent snapshot tells it to cite and to vote', async () => {
+  apply(host.ctx, { memoryRoot: root, autoInject: { enabled: false } })
+  await settle(200)
+  const sub = makeAgent(host, { id: 's-sub', cwd: '/tmp/mk-acceptance', origin: 'subagent', delegationDepth: 1 })
+  await host.ctx.emit('agent/created', { agent: sub })
+  const section = host.sections.find(s => s.agent === 's-sub')
+  const text = section.text()
+  assert.match(text, /就在末尾原样附上它的「参考：」行/, 'a subagent is told to cite')
+  assert.match(text, /mk_feedback/, 'a subagent is told it may vote')
+  assert.doesNotMatch(text, /用户要你记住时/, 'a subagent is not told to write memories')
 })

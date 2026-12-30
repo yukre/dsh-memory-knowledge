@@ -480,3 +480,62 @@ test('every unit kind next() emits can be submitted, and a run with a skill-susp
   assert.ok(store.graph.get('lastRun') !== undefined, 'and records itself, so the page shows the run')
   store.close(); rmSync(root, { recursive: true, force: true })
 })
+
+test('a subagent citation is that session\'s vote, with no conversation to curate', async () => {
+  session('src', [{ user: '客户询价时先给套餐对比', assistant: '好' }])
+  const staged = await engine.write({ op: 'add', ...checklist({ confirmedBy: 'inferred' }), evidence: [{ kind: 'session', sessionId: 'src', seq: 2, quote: '客户询价时先给套餐对比' }] }, { via: 'curator', actor: 'curator' })
+
+  // A subagent: its user messages are the delegating agent's instructions, and
+  // its reply cites the memory it relied on.
+  const events = []
+  let seq = 0
+  let t = clock
+  events.push({ type: 'turn/start', seq: ++seq, time: t, data: { turn: 1 } })
+  events.push({ type: 'user/message', seq: ++seq, time: ++t, data: { role: 'user', content: [{ type: 'text', text: '任务：分析一条会话。用户原话（逐字）「客户问价格怎么讲」' }], source: { kind: 'agent-message', form: 'relay' } } })
+  events.push({ type: 'assistant/message', seq: ++seq, time: ++t, data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: `分析完成。\n参考：[询价](<${staged.path}>)（短期）` }] } } })
+  events.push({ type: 'turn/end', seq: ++seq, time: ++t, data: { turn: 1, reason: { kind: 'completed' } } })
+  sessions.set('sub1', { header: { id: 'sub1', cwd: '/tmp/mk-acceptance', createdAt: clock, isSeeded: false, version: 4, origin: 'subagent', delegationDepth: 1 }, events })
+
+  engine.beginRun()
+  const budget = { charsLeft: 100000, sessionsLeft: 10 }
+  let seen = null
+  for (;;) {
+    const step = await engine.next(budget)
+    if (step.done) break
+    const unit = step.unit
+    if (unit.kind === 'session' && unit.ref === 'sub1') {
+      seen = unit
+      assert.equal(unit.segments.length, 0, 'no conversation segments to curate from')
+      assert.equal(unit.citedUses.length, 1, 'the citation is handed over')
+      assert.equal(unit.citedUses[0].id, staged.id)
+      await engine.done({ unit: { kind: 'session', ref: unit.ref, toSeq: unit.toSeq }, useVerdicts: [{ id: staged.id, verdict: 'accepted' }] })
+    } else {
+      await engine.done({ unit: { kind: unit.kind, ref: unit.ref, toSeq: unit.toSeq }, useVerdicts: unit.kind === 'session' ? unit.citedUses.map(u => ({ id: u.id, verdict: 'accepted' })) : undefined })
+    }
+  }
+  assert.notEqual(seen, null, 'the subagent session was offered')
+  assert.equal(engine.votes(staged.id), 1, 'a subagent citation counts as its own session\'s vote')
+})
+
+test('a subagent session that cited nothing is passed over, not offered empty', async () => {
+  session('src', [{ user: '客户询价时先给套餐对比', assistant: '好' }])
+  const events = []
+  let seq = 0
+  events.push({ type: 'turn/start', seq: ++seq, time: clock, data: { turn: 1 } })
+  events.push({ type: 'user/message', seq: ++seq, time: clock + 1, data: { role: 'user', content: [{ type: 'text', text: '任务：分析一条会话' }], source: { kind: 'agent-message', form: 'relay' } } })
+  events.push({ type: 'assistant/message', seq: ++seq, time: clock + 2, data: { turn: 1, message: { role: 'assistant', content: [{ type: 'text', text: '分析完成，没有用到记忆。' }] } } })
+  events.push({ type: 'turn/end', seq: ++seq, time: clock + 3, data: { turn: 1, reason: { kind: 'completed' } } })
+  sessions.set('sub2', { header: { id: 'sub2', cwd: '/tmp/mk-acceptance', createdAt: clock, isSeeded: false, version: 4, origin: 'subagent', delegationDepth: 1 }, events })
+
+  engine.beginRun()
+  const budget = { charsLeft: 100000, sessionsLeft: 10 }
+  for (;;) {
+    const step = await engine.next(budget)
+    if (step.done) break
+    const unit = step.unit
+    assert.notEqual(unit.kind === 'session' && unit.ref === 'sub2', true, 'an empty subagent session is never handed out')
+    await engine.done({ unit: { kind: unit.kind, ref: unit.ref, toSeq: unit.toSeq }, useVerdicts: unit.kind === 'session' ? unit.citedUses.map(u => ({ id: u.id, verdict: 'accepted' })) : undefined })
+  }
+  // Its progress still advanced, so the same empty session is not rescanned.
+  assert.ok(store.graph.progress('sub2') > 0, 'progress moved past the empty session')
+})
