@@ -577,3 +577,46 @@ test('the settings page client actually renders and saves the auto-inject switch
   assert.match(src, /autoInject: \{ enabled: !!form\.autoInject/, 'the saved patch carries the switch')
   assert.match(src, /hintMark\(t\('autoInjectHint'\)\)/, 'the mode explanation is shown')
 })
+
+test('a long or reasoning-bearing conclusion warns without being refused', async () => {
+  const { claimWarnings, LONG_CLAIM_CHARS } = await import('../lib/gate.js')
+  // Warnings never throw, so a legitimately long conclusion (a list of rules,
+  // a multi-step procedure) still gets written.
+  const long = '这是一条很长的结论。'.repeat(40)
+  const w = claimWarnings({ claim: long })
+  assert.equal(w.length, 1)
+  assert.match(w[0], new RegExp(`超过 ${LONG_CLAIM_CHARS} 字`))
+  assert.match(w[0], /保留即可/, 'the warning says a long conclusion is allowed')
+  assert.deepEqual(claimWarnings({ claim: '短结论。' }), [])
+  assert.deepEqual(claimWarnings({ claim: '' }), [])
+  const reasoning = claimWarnings({ claim: '口径是 X。用户原话：按 Y 算。' })
+  assert.equal(reasoning.length, 1)
+  assert.match(reasoning[0], /为什么/)
+  // 「因为」「实测」 are part of many healthy conclusions; they must not warn.
+  assert.deepEqual(claimWarnings({ claim: '选 X 而非 Y，因为 Z 的限制；正式引用前建议实测确认。' }), [])
+
+  // And the write still succeeds, carrying the warning along.
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-warn-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  writeFileSync(join(dir, 'src.md'), '这是一条超过阈值的结论。\n')
+  const result = await engine.write({
+    op: 'add', kind: 'fact', confirmedBy: 'verified', validity: 'long-term',
+    claim: '这是一条超过阈值的结论。'.repeat(30),
+    why: '实测过程中反复验证了这一点，所以结论成立。',
+    scope: '适用于同类场景',
+    when: '下次遇到这类问题时',
+    area: 'x', title: '长结论测试条目',
+    evidence: [{ kind: 'file', path: join(dir, 'src.md'), line: 1, quote: '这是一条超过阈值的结论。' }],
+  }, { via: 'curator', actor: 'curator' })
+  assert.equal(result.ok, true, 'the write is not refused')
+  assert.ok(Array.isArray(result.warnings) && result.warnings.length > 0, 'the warning rides along')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
