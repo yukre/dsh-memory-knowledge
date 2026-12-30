@@ -484,6 +484,15 @@ withTools('a curation tool refuses a non-curator caller at run time', async () =
       assert.equal(result?.code, 'NOT_CURATOR', `${name} names the reason for ${agent.id}`)
     }
   }
+  // A subagent delegated by the curator may inherit the workspace cwd, which is
+  // exactly what isCurator reads. `origin` decides, not the cwd.
+  const subInWorkspace = makeAgent(host, { id: 's-sub-ws', cwd: join(root, 'workspace'), origin: 'subagent', delegationDepth: 1 })
+  await host.ctx.emit('agent/created', { agent: subInWorkspace })
+  for (const name of ['mk_write', 'mk_undo', 'mk_status']) {
+    const { definition } = host.tools.get(name)
+    const result = await definition.execute(args[name], { agent: subInWorkspace })
+    assert.equal(result?.code, 'NOT_CURATOR', `${name} refuses a subagent even inside the workspace`)
+  }
   // The curator still runs them: the guard must not break real curation.
   const { definition } = host.tools.get('mk_status')
   const ok = await definition.execute({}, { agent: curator })
