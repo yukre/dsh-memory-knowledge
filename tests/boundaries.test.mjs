@@ -228,7 +228,7 @@ test('gate: containsSecret flags each shape and clears ordinary prose', () => {
 })
 
 test('gate: validArea refuses separators, dots, reserved and empty', () => {
-  for (const bad of ['', ' ', '.x', '..', 'a/b', 'a\\b', '_staging', '_archive', 'skills', 'workspace', 'meta', 'a'.repeat(41), 'a\nb']) {
+  for (const bad of ['', ' ', '.x', '..', 'a/b', 'a\\b', '_short', '_archive', 'skills', 'workspace', 'meta', 'a'.repeat(41), 'a\nb']) {
     assert.equal(validArea(bad), false, JSON.stringify(bad))
   }
   // A space is legal on disk but hostile to shells and scripts, so it is refused.
@@ -249,7 +249,7 @@ test('gate: checklist rejects each missing field and oversized bodies', () => {
 })
 
 test('gate: duplicates need an explicit resolution', () => {
-  const similar = [{ id: 'a', title: 't', pool: 'memory', status: 'active', similarity: 0.9 }]
+  const similar = [{ id: 'a', title: 't', pool: 'long', status: 'active', similarity: 0.9 }]
   assert.throws(() => checkDuplicates(similar, undefined), (e) => e.code === 'NEEDS_RESOLUTION')
   assert.deepEqual(checkDuplicates(similar, 'update'), similar)
   assert.deepEqual(checkDuplicates([], undefined), [])
@@ -450,7 +450,7 @@ test('config: every malformed section falls back to defaults', () => {
     curator: { time: 'abc', maxCharsPerRun: -5, enabled: 'yes' },
     capture: { includeCwd: 'not-an-array', excludeCwd: [1, 2] },
     recall: { limit: 0, unknown: -1 },
-    pools: { promoteVotes: 0, stagingExpireDays: -3 },
+    pools: { promoteVotes: 0, shortExpireDays: -3 },
     history: { keepVersions: -1 },
     skills: { maxSkills: -1, linkTargets: 'x' },
   }, message => warnings.push(message))
@@ -488,7 +488,7 @@ test('config: realPath resolves through a missing tail', () => {
 test('config: layout derives every path from the root', () => {
   const l = layout('/r')
   assert.equal(l.library, '/r/library')
-  assert.equal(l.staging, '/r/library/_staging')
+  assert.equal(l.short, '/r/library/_short')
   assert.equal(l.changelogFile, '/r/meta/changelog.jsonl')
   assert.equal(l.graphFile, '/r/meta/graph.sqlite')
 })
@@ -653,7 +653,7 @@ test('the retired folder is migrated from _archive and empty categories are not 
   assert.equal(existsSync(join(root, 'library', '_retired', 'finance', '旧条目.md')), true, 'contents moved with it')
 
   // No row may still point at the old location.
-  for (const row of store.graph.items({ pool: 'archive' })) {
+  for (const row of store.graph.items({ pool: 'retired' })) {
     assert.equal(row.path.includes('/_archive/'), false, `row ${row.id} still points at _archive`)
   }
 
@@ -693,7 +693,7 @@ test('merging a legacy _archive never drops a colliding file', async () => {
   assert.ok(files.includes('same.md'))
   assert.ok(files.some(name => name.includes('from-archive')), 'the colliding one is kept under a new name')
 
-  const titles = store.graph.items({ pool: 'archive' }).map(row => row.title).sort()
+  const titles = store.graph.items({ pool: 'retired' }).map(row => row.title).sort()
   assert.deepEqual(titles, ['新版', '旧版'], 'both items are indexed')
 
   // The emptied tree is removed, including the subdirectory shells that moving

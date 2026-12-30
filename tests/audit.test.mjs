@@ -84,9 +84,9 @@ test('a curator confirm cannot promote an item with zero votes', async () => {
   await store.open()
   const engine = new Engine(store, { sessionQuery: () => ({ readSession: async id => ({ events: sessions.get(id) }) }), sessionTitle: async () => 't' })
   const id = store.freshId()
-  const path = store.pathFor('staging', 'x', '待验证条目')
+  const path = store.pathFor('short', 'x', '短期记忆条目')
   mkdirSync(dirname(path), { recursive: true })
-  store.writeItem({ id, path, pool: 'staging', area: 'x', kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title: '待验证条目', when: 'x', body: '**结论**：内容\n\n**为什么**：理由\n\n**边界**：范围' })
+  store.writeItem({ id, path, pool: 'short', area: 'x', kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title: '短期记忆条目', when: 'x', body: '**结论**：内容\n\n**为什么**：理由\n\n**边界**：范围' })
   assert.equal(engine.votes(id), 0)
   await engine.feedback({ id, verdict: 'confirm' }, { sessionId: 's1' })
   assert.equal(store.graph.item(id).confirmed, true)
@@ -94,7 +94,7 @@ test('a curator confirm cannot promote an item with zero votes', async () => {
     engine.write({ op: 'promote', target: id, reason: 'test' }, { via: 'curator', actor: 'curator' }),
     error => error.code === 'NOT_ENOUGH_VOTES',
   )
-  assert.equal(store.graph.item(id).pool, 'staging', 'still waiting for real votes')
+  assert.equal(store.graph.item(id).pool, 'short', 'still waiting for real votes')
   store.close(); rmSync(root, { recursive: true, force: true })
 })
 
@@ -132,15 +132,15 @@ test('a deleted file no longer poisons the next write with UNIQUE(items.path)', 
   const root = mkdtempSync(join(tmpdir(), 'mk-orphan-'))
   const store = new Store(resolveConfig({ memoryRoot: root }), { now: () => Date.now() })
   await store.open()
-  const path = store.pathFor('memory', 'pref', '同名标题')
+  const path = store.pathFor('long', 'pref', '同名标题')
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, '# 同名标题\n> 何时用：x\n\n结论：A\n\n<!-- dmk:id=mk_aaaaaaaaa0 -->\n')
   await store.scan()
   unlinkSync(path)  // deleted by hand, no scan yet
-  const reused = store.pathFor('memory', 'pref', '同名标题')
+  const reused = store.pathFor('long', 'pref', '同名标题')
   assert.notEqual(reused, path, 'a path with a stale row is not offered again')
   const id2 = store.freshId()
-  store.writeItem({ id: id2, path: reused, pool: 'memory', area: 'pref', kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title: '同名标题', when: 'x', body: 'B' })
+  store.writeItem({ id: id2, path: reused, pool: 'long', area: 'pref', kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title: '同名标题', when: 'x', body: 'B' })
   await store.scan()  // must not throw
   assert.ok(store.graph.item(id2))
   store.close(); rmSync(root, { recursive: true, force: true })
@@ -219,7 +219,7 @@ test('mk_remember cannot store an agent role instruction (engine wiring)', async
     }, { sessionId: 's1' }),
     (error) => error.code === 'ROLE_INSTRUCTION',
   )
-  assert.equal(store.graph.counts().memory, 0, 'nothing was written')
+  assert.equal(store.graph.counts().long, 0, 'nothing was written')
   store.close(); rmSync(root, { recursive: true, force: true })
 })
 
@@ -493,7 +493,7 @@ test('the curator reports skill duplicates and records them as raised', async ()
   writeFileSync(notePath, '定价说人话：报价口径要统一\nToken 工厂产业链价值分配微笑曲线两端最厚\n')
   const shared = {
     kind: 'fact', why: '理由足够长的一句话用来通过why检查', scope: '边界', when: '场景',
-    pool: 'staging',
+    pool: 'short',
   }
   const dup = await engine.write({
     ...shared, op: 'add', claim: '定价说人话：报价口径要统一，不要一处一个说法',
@@ -512,7 +512,7 @@ test('the curator reports skill duplicates and records them as raised', async ()
   assert.equal(suspects.some(row => row.title === '产业链'), false, 'unrelated items stay out')
 
   // Reporting must not change the library, and must not repeat every night.
-  assert.equal(store.graph.counts().staging, 2, 'nothing retired by reporting')
+  assert.equal(store.graph.counts().short, 2, 'nothing retired by reporting')
   const unit = engine.suspectSkills()[0]
   await engine.done({ unit: { kind: 'skill-suspect', ref: unit.ref } })
   assert.equal(engine.suspectSkills().some(row => row.id === unit.id), false, 'raised once, not repeatedly')
@@ -560,7 +560,7 @@ test('the interface says release, not archive, because expiry deletes', async ()
   assert.match(engine, /过期释放/)
 })
 
-test('mk_recall without arguments lists every category, staging included, with counts per pool', async () => {
+test('mk_recall without arguments lists every category, the short pool included, with counts per pool', async () => {
   const { Store } = await import('../lib/store.js')
   const { resolveConfig } = await import('../lib/config.js')
   const { snapshotText } = await import('../lib/prompt.js')
@@ -574,8 +574,8 @@ test('mk_recall without arguments lists every category, staging included, with c
   writeFileSync(note, '普通事实内容\n')
   const add = (title, claim, area) => store.writeItem({
     id: store.freshId(),
-    path: join(root, `library/_staging/${area}/${title}.md`),
-    pool: 'staging', area, kind: 'fact', status: 'active', title, whenuse: '测试时',
+    path: join(root, `library/_short/${area}/${title}.md`),
+    pool: 'short', area, kind: 'fact', status: 'active', title, whenuse: '测试时',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
   }, { title, when: '测试时', body: `**结论**：${claim}\n\n**为什么**：理由够长\n\n**边界**：无\n` })
@@ -585,8 +585,8 @@ test('mk_recall without arguments lists every category, staging included, with c
 
   // One item promoted. areas() then reports the memory pool alone, which is how
   // "list every category" came back with a single name over a library of ten.
-  const promoted = store.graph.items({ pool: 'staging' }).find(row => row.area === 'cloudbase')
-  store.moveItem(promoted.id, 'memory')
+  const promoted = store.graph.items({ pool: 'short' }).find(row => row.area === 'cloudbase')
+  store.moveItem(promoted.id, 'long')
   add('丙', '云开发相关的普通事实内容丙', 'cloudbase')
 
   const { Engine } = await import('../lib/engine.js')
@@ -595,10 +595,10 @@ test('mk_recall without arguments lists every category, staging included, with c
   assert.equal(listed.kind, 'areas')
   const byArea = Object.fromEntries(listed.areas.map(entry => [entry.area, entry]))
   assert.deepEqual(Object.keys(byArea).sort(), ['cloudbase', 'finance'], 'every category with material, not just the promoted one')
-  assert.equal(byArea.cloudbase.memory, 1)
-  assert.equal(byArea.cloudbase.staging, 1)
-  assert.equal(byArea.finance.memory, 0)
-  assert.equal(byArea.finance.staging, 1)
+  assert.equal(byArea.cloudbase.long, 1)
+  assert.equal(byArea.cloudbase.short, 1)
+  assert.equal(byArea.finance.long, 0)
+  assert.equal(byArea.finance.short, 1)
 
   store.close(); rmSync(root, { recursive: true, force: true })
 })
@@ -650,7 +650,7 @@ test('a removed item still names itself in the change history', async () => {
   const item = await engine.write({
     op: 'add', kind: 'fact', claim: '一条会被作废并释放的普通事实内容',
     why: '理由足够长的一句话用来通过检查', scope: '边界', when: '场景',
-    area: 'notes', title: '会被作废的条目', pool: 'staging',
+    area: 'notes', title: '会被作废的条目', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '这是一条足够长的依据原话用于校验' }],
   }, { via: 'curator', actor: 'curator' })
   await engine.write({ op: 'retire', target: item.id, reason: '测试作废' }, { via: 'curator', actor: 'human' })
@@ -691,7 +691,7 @@ test('the change history reports an undo as what it undid, and never claims a mi
   const item = await engine.write({
     op: 'add', kind: 'fact', claim: '一条会被更新的普通事实内容',
     why: '理由足够长的一句话用来通过检查', scope: '边界', when: '场景',
-    area: 'notes', title: '历史测试条目', pool: 'staging',
+    area: 'notes', title: '历史测试条目', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '这是一条足够长的依据原话用于校验' }],
   }, { via: 'curator', actor: 'curator' })
   const updateRecord = store.changelog.all().filter(r => r.item === item.id && r.op === 'add').pop()
@@ -795,7 +795,7 @@ test('the settings cards count each item once and count every pending hand edit'
   // Three notes and one skill, all added by hand: four edits wait for review.
   assert.equal(status.pendingHumanEdits, 4, 'every pending hand edit is counted')
   assert.equal(status.skills, 1)
-  assert.equal(status.counts.memory, 3, 'the skill is not also counted as a memory item')
+  assert.equal(status.counts.long, 3, 'the skill is not also counted as a memory item')
   store.close(); rmSync(root, { recursive: true, force: true })
 })
 
@@ -813,20 +813,20 @@ test('recall with no arguments counts each pool separately, even when a category
   const engine = new Engine(store, {})
   const add = (area, title) => store.writeItem({
     id: store.freshId(),
-    path: join(root, `library/_staging/${area}/${title}.md`),
-    pool: 'staging', area, kind: 'fact', status: 'active', title, whenuse: 'x',
+    path: join(root, `library/_short/${area}/${title}.md`),
+    pool: 'short', area, kind: 'fact', status: 'active', title, whenuse: 'x',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
   }, { title, when: 'x', body: '**结论**：内容\n\n**为什么**：理由够长\n\n**边界**：无\n' })
   add('cloudbase', '甲'); add('cloudbase', '乙'); add('finance', '丙')
   // Promote exactly one, so cloudbase holds one of each and finance only staging.
-  const one = store.graph.items({ pool: 'staging' }).find(r => r.area === 'cloudbase')
-  store.moveItem(one.id, 'memory')
+  const one = store.graph.items({ pool: 'short' }).find(r => r.area === 'cloudbase')
+  store.moveItem(one.id, 'long')
   const listed = await engine.recall({})
   const by = Object.fromEntries(listed.areas.map(a => [a.area, a]))
-  assert.equal(by.cloudbase.memory, 1, 'promoted item counted in memory')
-  assert.equal(by.cloudbase.staging, 1, 'remaining item counted in staging')
-  assert.equal(by.finance.memory, 0, 'a category with nothing promoted reports 0, not absent')
-  assert.equal(by.finance.staging, 1)
+  assert.equal(by.cloudbase.long, 1, 'promoted item counted in memory')
+  assert.equal(by.cloudbase.short, 1, 'remaining item counted in staging')
+  assert.equal(by.finance.long, 0, 'a category with nothing promoted reports 0, not absent')
+  assert.equal(by.finance.short, 1)
   store.close(); rmSync(root, { recursive: true, force: true })
 })

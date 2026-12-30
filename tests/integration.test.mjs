@@ -28,7 +28,7 @@ const openStore = async () => {
   await s.open()
   return s
 }
-const seed = (title, area = 'notes', body = '**结论**：A\n\n**为什么**：B\n\n**边界**：C', pool = 'memory') => {
+const seed = (title, area = 'notes', body = '**结论**：A\n\n**为什么**：B\n\n**边界**：C', pool = 'long') => {
   const id = store.freshId()
   const path = store.pathFor(pool, area, title)
   mkdirSync(dirname(path), { recursive: true })
@@ -293,7 +293,7 @@ test('status is serialisable and reports zeros on an empty library', async () =>
   const status = engine.status()
   const { isJsonValue } = await import('/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-util-values/lib/index.js')
   assert.ok(isJsonValue(status), 'status must be lossless JSON')
-  assert.equal(status.counts.memory, 0)
+  assert.equal(status.counts.long, 0)
   assert.equal(status.pendingHumanEdits, 0)
 })
 
@@ -328,9 +328,9 @@ test('a title that collides with an existing file gets a numeric suffix', async 
 test('moveItem between pools keeps the id and the body', async () => {
   const a = seed('会移动')
   const body = parseItem(readFileSync(a.path, 'utf8')).body
-  const moved = store.moveItem(a.id, 'archive')
+  const moved = store.moveItem(a.id, 'retired')
   assert.equal(moved.id, a.id)
-  assert.equal(moved.pool, 'archive')
+  assert.equal(moved.pool, 'retired')
   assert.ok(moved.path.includes('_retired'))
   assert.equal(parseItem(readFileSync(moved.path, 'utf8')).body, body)
 })

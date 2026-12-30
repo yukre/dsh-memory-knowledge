@@ -38,8 +38,8 @@ afterEach(() => {
 /** Machine-write one memory and return its row. */
 function seed(title, area = 'cloudbase', body = '结论：A\n\n为什么：B') {
   const id = store.freshId()
-  const path = store.pathFor('memory', area, title)
-  return store.writeItem({ id, path, pool: 'memory', area, kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title, when: '客户询价时', body })
+  const path = store.pathFor('long', area, title)
+  return store.writeItem({ id, path, pool: 'long', area, kind: 'fact', status: 'active', source_sessions: [], confirmed: false }, { title, when: '客户询价时', body })
 }
 
 /** Make a file old enough for restamping. */
@@ -158,7 +158,7 @@ test('a new hand-written file becomes a memory owned by the person', async () =>
   const summary = await store.scan()
   assert.equal(summary.added.length, 1)
   const row = store.graph.item(summary.added[0])
-  assert.equal(row.pool, 'memory')
+  assert.equal(row.pool, 'long')
   assert.equal(row.area, 'finance')
   assert.notEqual(row.human_at, null)
 })

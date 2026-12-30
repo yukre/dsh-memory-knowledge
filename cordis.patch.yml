@@ -8,7 +8,7 @@
 #   curator         nightly curation: enabled, agentPreset, budgets
 #   capture         which sessions the curator may read (includeCwd / excludeCwd)
 #   recall          result count and snippet length of mk_recall
-#   pools           promotion threshold and staging expiry
+#   pools           promotion threshold and short-term expiry
 #   skills          skill output cap and link targets
 #
 # ACCEPTANCE PHASE: the default scope is limited to /tmp/mk-acceptance so that

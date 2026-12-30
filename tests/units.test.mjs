@@ -283,8 +283,8 @@ test('mk_finish rejects a fabricated id, a mismatched title and a too-late memor
   const note = join(dir, 'n.md'); writeFileSync(note, '一条足够长的依据原话用于校验\n')
   const id = store.freshId()
   store.writeItem({
-    id, path: join(dir, 'library/_staging/cloudbase/腾讯文档三套行号基准差-1.md'),
-    pool: 'staging', area: 'cloudbase', kind: 'method', status: 'active',
+    id, path: join(dir, 'library/_short/cloudbase/腾讯文档三套行号基准差-1.md'),
+    pool: 'short', area: 'cloudbase', kind: 'method', status: 'active',
     title: '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对',
     whenuse: '写表前', fingerprint: 'x', machine_fingerprint: 'x',
     created_at: Date.now() - 5 * 86400000, updated_at: Date.now(),
@@ -345,7 +345,7 @@ test('a search hit shows the whole conclusion, not a 400-character hard cut', as
   const add = async (title, body) => {
     const id = store.freshId()
     store.writeItem({
-      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      id, path: join(dir, `library/_short/x/${id}.md`), pool: 'short', area: 'x',
       kind: 'fact', status: 'active', title, whenuse: 'x', fingerprint: 'x',
       machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
       human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -386,7 +386,7 @@ test('skill-suspect shows the conclusion, not the first 1200 characters of body'
   const engine = new Engine(store, {})
   const id = store.freshId()
   store.writeItem({
-    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    id, path: join(dir, 'library/_short/x/a.md'), pool: 'short', area: 'x',
     kind: 'method', status: 'active', title: '说人话写作规则', whenuse: '写文案时',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -415,7 +415,7 @@ test('mk_finish cannot be bypassed by an unresolvable turn or a borrowed title p
   const id = store.freshId()
   const realTitle = '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对'
   store.writeItem({
-    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    id, path: join(dir, 'library/_short/x/a.md'), pool: 'short', area: 'x',
     kind: 'method', status: 'active', title: realTitle, whenuse: '写表前',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -452,7 +452,7 @@ test('mk_finish refuses the same item reported twice', async () => {
   const id = store.freshId()
   const title = '腾讯文档三套行号基准差 1：跨接口写值前必须只读核对'
   store.writeItem({
-    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    id, path: join(dir, 'library/_short/x/a.md'), pool: 'short', area: 'x',
     kind: 'method', status: 'active', title, whenuse: '写表前', fingerprint: 'x',
     machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -483,7 +483,7 @@ test('mk_finish refuses items written by the same curation run', async () => {
   const mk = title => {
     const id = store.freshId()
     store.writeItem({
-      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      id, path: join(dir, `library/_short/x/${id}.md`), pool: 'short', area: 'x',
       kind: 'method', status: 'active', title, whenuse: 'x', fingerprint: 'x',
       machine_fingerprint: 'x', created_at: clock, updated_at: clock,
       human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -521,7 +521,7 @@ test('search results carry only a hint of related items, not the full list', asy
   const add = title => {
     const id = store.freshId()
     store.writeItem({
-      id, path: join(dir, `library/_staging/x/${id}.md`), pool: 'staging', area: 'x',
+      id, path: join(dir, `library/_short/x/${id}.md`), pool: 'short', area: 'x',
       kind: 'fact', status: 'active', title, whenuse: 'x', fingerprint: 'x',
       machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
       human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -634,7 +634,7 @@ test('a curator search omits cite lines; a daytime search keeps them', async () 
   const engine = new Engine(store, {})
   const id = store.freshId()
   store.writeItem({
-    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    id, path: join(dir, 'library/_short/x/a.md'), pool: 'short', area: 'x',
     kind: 'fact', status: 'active', title: '平台版折后算法', whenuse: '算价时',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -666,7 +666,7 @@ test('an unexpanded short mark still votes when the curator reads the session', 
   const engine = new Engine(store, {})
   const id = store.freshId()
   store.writeItem({
-    id, path: join(dir, 'library/_staging/x/a.md'), pool: 'staging', area: 'x',
+    id, path: join(dir, 'library/_short/x/a.md'), pool: 'short', area: 'x',
     kind: 'fact', status: 'active', title: '平台版折后算法', whenuse: '算价时',
     fingerprint: 'x', machine_fingerprint: 'x', created_at: Date.now(), updated_at: Date.now(),
     human_at: null, source_sessions: [], confirmed: false, last_loaded: null,
@@ -698,7 +698,7 @@ test('a short-term item is not ranked below a long-term one; only a dispute lowe
   const add = (pool, title, status = 'active') => {
     const id = store.freshId()
     store.writeItem({
-      id, path: join(dir, `library/${pool === 'staging' ? '_staging' : pool}/x/${id}.md`), pool, area: 'x',
+      id, path: join(dir, `library/${pool === 'short' ? '_short' : pool}/x/${id}.md`), pool, area: 'x',
       kind: 'fact', status, title, whenuse: 'x', fingerprint: id, machine_fingerprint: id,
       created_at: Date.now(), updated_at: Date.now(), human_at: null,
       source_sessions: [], confirmed: false, last_loaded: null,
@@ -706,8 +706,8 @@ test('a short-term item is not ranked below a long-term one; only a dispute lowe
     return id
   }
   // Same words, one in each pool: the pool must not decide the order.
-  const long = add('memory', '平台版折扣计算规则')
-  const short = add('staging', '平台版折扣计算规则')
+  const long = add('long', '平台版折扣计算规则')
+  const short = add('short', '平台版折扣计算规则')
   const hits = await engine.recall({ query: '平台版折扣计算规则', limit: 5 })
   const order = hits.items.map(i => i.id)
   assert.ok(order.includes(long) && order.includes(short), 'both pools are reachable')
@@ -715,7 +715,7 @@ test('a short-term item is not ranked below a long-term one; only a dispute lowe
   assert.ok(Math.abs(li - si) <= 1, 'equal relevance ranks them together, neither is pushed down by pool')
 
   // A live conflict is a different signal and still lowers the score.
-  const disputed = add('staging', '平台版折扣计算规则', 'disputed')
+  const disputed = add('short', '平台版折扣计算规则', 'disputed')
   const withConflict = await engine.recall({ query: '平台版折扣计算规则', limit: 5 })
   const di = withConflict.items.findIndex(i => i.id === disputed)
   assert.ok(di === -1 || di > Math.min(li, si), 'a disputed item ranks below an undisputed one')

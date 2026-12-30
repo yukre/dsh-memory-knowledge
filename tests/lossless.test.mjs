@@ -22,7 +22,7 @@ test('every tool result passes the host lossless check (undefined properties are
 
   // 1) a human edit → human-edit unit
   mkdirSync(join(root, 'library', 'preferences'), { recursive: true })
-  const row = store.writeItem({ id: store.freshId(), path: store.pathFor('memory', 'preferences', '四段式'), pool: 'memory', area: 'preferences', kind: 'preference', status: 'active', source_sessions: [], confirmed: false }, { title: '四段式', when: '写周报', body: 'A' })
+  const row = store.writeItem({ id: store.freshId(), path: store.pathFor('long', 'preferences', '四段式'), pool: 'long', area: 'preferences', kind: 'preference', status: 'active', source_sessions: [], confirmed: false }, { title: '四段式', when: '写周报', body: 'A' })
   writeFileSync(row.path, readFileSync(row.path, 'utf8').replace('A', 'B'))
   await store.scan()
 

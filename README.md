@@ -8,7 +8,7 @@ Long-term memory for [DeepSeek Harness](https://github.com/deepseek-ai). Plain M
 
 | | |
 |---|---|
-| **Remember only what was worked out** | Nothing is written during a conversation except what you explicitly ask to keep. Every night a curator agent reads new conversations and writes conclusions through a checklist (claim / why / scope / when to use) and a deterministic gate: evidence must exist verbatim, transcription is refused, near-duplicates need an explicit resolution. New knowledge waits in a staging pool until it is cited in other sessions without objection. |
+| **Remember only what was worked out** | Nothing is written during a conversation except what you explicitly ask to keep. Every night a curator agent reads new conversations and writes conclusions through a checklist (claim / why / scope / when to use) and a deterministic gate: evidence must exist verbatim, transcription is refused, near-duplicates need an explicit resolution. New knowledge waits in the short-term pool until it is cited in other sessions without objection; short-term items are as trustworthy as long-term ones, they have simply not been cited across several sessions yet, and are released after 60 days unused because the long-term pool never evicts. |
 | **Fix what is wrong or stale** | "That's wrong / outdated / forget it" in a conversation marks or retires the item. A newer conclusion supersedes an older one (the old one is archived with a tombstone so old evidence cannot bring it back). Editing a file by hand is detected by fingerprint, diffed, processed first at night, and protected: the machine never rewrites a hand-edited item without newer words from you. Every change is in a changelog with undo. |
 | **Save tokens** | The session snapshot (rules, categories, core preferences) is computed once per session and never changes inside it, so it stays in the provider's prompt cache. Everything else is fetched on demand by `mk_recall`: at most 5 snippets of 400 characters, related items as titles only. |
 
@@ -26,8 +26,8 @@ On first start it creates `~/.dsh/memory-knowledge/` and a nightly task "记忆�
 │   ├── <category>/*.md      ← memories (category README.md tables are generated)
 │   ├── 偏好/                 ← core preferences, shown in every session
 │   ├── skills/<name>/SKILL.md
-│   ├── _staging/            ← waiting for validation
-│   └── _archive/            ← retired, superseded, expired
+│   ├── _short/              ← short-term memory: as trustworthy, not yet cited across sessions
+│   └── _retired/            ← retired, superseded, expired
 ├── workspace/               ← where curator sessions run
 └── meta/
     ├── changelog.jsonl      ← every change, append-only
@@ -57,7 +57,7 @@ Left sidebar → 记忆知识库 → 设置, or the plugin row's config. Every f
 | `curator.maxCharsPerRun` | `120000` | conversation characters read per night |
 | `capture.includeCwd` / `excludeCwd` | all / none | which sessions may be curated |
 | `recall.limit` / `snippetChars` | `5` / `400` | recall result size |
-| `pools.promoteVotes` / `stagingExpireDays` | `2` / `60` | promotion and expiry |
+| `pools.promoteVotes` / `shortExpireDays` | `2` / `60` | promotion and expiry |
 | `skills.maxSkills` / `linkTargets` | `20` / `~/.agents/skills` | skills produced and where they are linked |
 
 ## Limits

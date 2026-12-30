@@ -73,7 +73,7 @@ test('mk_remember writes straight into memory with the last human message as evi
   session('s1', [{ user: '记住：以后回答我都要结论前置，先说结论再展开', assistant: '好的，已记住。' }])
   const result = await engine.remember({ kind: 'preference', claim: '回答结论前置，先给结论再展开', why: '用户明确要求以后所有回答都先说结论，便于快速判断要不要往下读', scope: '所有回答', when: '每次回答用户时', area: 'preferences', title: '结论前置' }, { sessionId: 's1' })
   assert.equal(result.ok, true)
-  assert.equal(result.pool, 'memory')
+  assert.equal(result.pool, 'long')
   const row = store.graph.item(result.id)
   assert.equal(row.area, 'preferences')
   assert.match(readFileSync(row.path, 'utf8'), /\*\*结论\*\*：回答结论前置/)
@@ -91,10 +91,10 @@ test('the curator cannot invent evidence', async () => {
 test('inferred knowledge lands in staging; memory needs the human\'s own words', async () => {
   session('s1', [{ user: '客户总是问 CU 怎么换算，每次都讲不清楚', assistant: '先给套餐对比再讲 CU 换算会更清楚' }])
   const staged = await engine.write({ op: 'add', ...checklist({ confirmedBy: 'inferred' }), evidence: [{ kind: 'session', sessionId: 's1', seq: 2, quote: '客户总是问 CU 怎么换算' }] }, { via: 'curator', actor: 'curator' })
-  assert.equal(staged.pool, 'staging')
-  assert.match(staged.path, /_staging\/cloudbase\//)
+  assert.equal(staged.pool, 'short')
+  assert.match(staged.path, /_short\/cloudbase\//)
   await assert.rejects(
-    engine.write({ op: 'add', ...checklist({ title: '另一条', claim: '完全不同的结论甲乙丙丁', pool: 'memory', confirmedBy: 'verified' }), evidence: [{ kind: 'session', sessionId: 's1', seq: 3, quote: '先给套餐对比再讲' }] }, { via: 'curator', actor: 'curator' }),
+    engine.write({ op: 'add', ...checklist({ title: '另一条', claim: '完全不同的结论甲乙丙丁', pool: 'long', confirmedBy: 'verified' }), evidence: [{ kind: 'session', sessionId: 's1', seq: 3, quote: '先给套餐对比再讲' }] }, { via: 'curator', actor: 'curator' }),
     error => error.code === 'POOL_NOT_ALLOWED',
   )
 })
@@ -141,7 +141,7 @@ test('supersede archives the old item and old evidence cannot resurrect it', asy
   const replaced = await engine.remember({ kind: 'fact', claim: '基础套餐每月 29 元', why: '用户纠正了旧报价，价格已上调，旧的 19 元不再适用', scope: '调价之后的报价', when: '客户问基础套餐价格时', area: 'cloudbase', title: '基础套餐价格', replaces: old.id }, { sessionId: 'new' })
   assert.equal(replaced.superseded, old.id)
   const archived = store.graph.item(old.id)
-  assert.equal(archived.pool, 'archive')
+  assert.equal(archived.pool, 'retired')
   assert.equal(archived.status, 'retired')
   assert.ok(store.graph.neighbors(replaced.id).some(edge => edge.type === 'supersedes' && edge.other === old.id))
   // Curating the old session again must not bring the 19 yuan back.
@@ -178,7 +178,7 @@ test('feedback: wrong disputes, forget archives with a tombstone, confirm counts
   session('s3', [{ user: '忘掉 pnpm 那条', assistant: '好' }])
   const forgotten = await engine.feedback({ id: pref.id, verdict: 'forget' }, { sessionId: 's3' })
   assert.equal(forgotten.status, 'retired')
-  assert.equal(store.graph.item(pref.id).pool, 'archive')
+  assert.equal(store.graph.item(pref.id).pool, 'retired')
   assert.equal(store.graph.tombstones()[0].id, pref.id)
 })
 
@@ -188,7 +188,7 @@ test('recall: query hits, browse by area, open by id with one-hop relations', as
   const b = await engine.write({ op: 'add', kind: 'fact', claim: '资源点按 CU 计费，1 CU 对应固定资源量', why: '计费文档确认 CU 是统一计量单位，所有资源点都折算成 CU', scope: '按量付费模式', when: '解释资源点计费时', confirmedBy: 'inferred', area: 'cloudbase', title: 'CU 计费单位', relations: [{ to: a.id, type: 'depends-on' }], evidence: [{ kind: 'session', sessionId: 's1', seq: 6, quote: '资源点怎么计费' }] }, { via: 'curator', actor: 'curator' })
   const hits = await engine.recall({ query: 'CU 计费' })
   assert.equal(hits.items[0].id, b.id)
-  assert.equal(hits.items[0].pool, 'staging')
+  assert.equal(hits.items[0].pool, 'short')
   assert.match(hits.items[0].cite, /短期/)
   assert.equal(hits.items[0].related[0].id, a.id)
   const browse = await engine.recall({ area: 'cloudbase' })
@@ -250,7 +250,7 @@ test('votes: citations from other sessions, verified, then promotion', async () 
       await engine.done({ unit: { kind: unit.kind, ref: unit.ref } })
     }
   }
-  assert.equal(store.graph.item(staged.id).pool, 'memory')
+  assert.equal(store.graph.item(staged.id).pool, 'long')
   assert.equal(engine.votes(staged.id), 2)
 })
 
@@ -290,11 +290,11 @@ test('undo reverts an update and restores an archived item', async () => {
   clock += 1000
   session('s2', [{ user: '忘掉基础套餐那条', assistant: '好' }])
   const forgot = await engine.feedback({ id: item.id, verdict: 'forget' }, { sessionId: 's2' })
-  assert.equal(store.graph.item(item.id).pool, 'archive')
+  assert.equal(store.graph.item(item.id).pool, 'retired')
   clock += 1000
   await engine.undo({ change: forgot.change })
   const row = store.graph.item(item.id)
-  assert.equal(row.pool, 'memory')
+  assert.equal(row.pool, 'long')
   assert.equal(row.status, 'active')
   assert.ok(existsSync(row.path))
 })
@@ -309,7 +309,7 @@ test('skill upgrade needs evidence from three sessions and links back to its sou
   const text = readFileSync(skill.path, 'utf8')
   assert.ok(text.startsWith('---\nname: publish-dsh-plugin\n'))
   assert.match(text, /dmk_id: mk_/)
-  assert.equal(store.graph.item(method.id).pool, 'archive')
+  assert.equal(store.graph.item(method.id).pool, 'retired')
   assert.ok(store.graph.neighbors(skill.id).some(edge => edge.type === 'derived-from' && edge.other === method.id))
   assert.equal(store.graph.tombstones().some(stone => stone.id === method.id), false, 'an upgraded method is not a retired truth')
 })
@@ -464,7 +464,7 @@ test('every unit kind next() emits can be submitted, and a run with a skill-susp
   const engine = new Engine(store, {})
   engine.suspectCwd = root
   const note = join(root, 'n.md'); writeFileSync(note, '这是一条足够长的依据原话用于校验\n')
-  await engine.write({ op: 'add', kind: 'fact', claim: '定价说人话：报价口径要统一，不要一处一个说法', why: '口径不一致会让客户收到矛盾数字，之前踩过坑', scope: '报价时', when: '写报价前', area: 'cloudbase', title: '定价说人话', pool: 'staging', evidence: [{ kind: 'file', path: note, line: 1, quote: '这是一条足够长的依据原话用于校验' }] }, { via: 'curator', actor: 'curator' })
+  await engine.write({ op: 'add', kind: 'fact', claim: '定价说人话：报价口径要统一，不要一处一个说法', why: '口径不一致会让客户收到矛盾数字，之前踩过坑', scope: '报价时', when: '写报价前', area: 'cloudbase', title: '定价说人话', pool: 'short', evidence: [{ kind: 'file', path: note, line: 1, quote: '这是一条足够长的依据原话用于校验' }] }, { via: 'curator', actor: 'curator' })
 
   engine.beginRun()
   const first = await engine.next({ charsLeft: 0, sessionsLeft: 0 })

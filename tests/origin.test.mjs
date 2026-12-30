@@ -65,7 +65,7 @@ test('origin: a tier is read back from the recorded changelog', async () => {
   const fromPerson = await engine.write({
     op: 'add', kind: 'preference', claim: '回复统一用中文，代码和专有名词保留原文',
     why: '用户明确要求过，混用语言会增加阅读成本', scope: '所有回复',
-    when: '准备输出回复时', area: 'preferences', title: '统一用中文', pool: 'staging',
+    when: '准备输出回复时', area: 'preferences', title: '统一用中文', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '统一用中文，代码和专有名词保留原文' }],
     confirmedBy: 'user-requested',
   }, { via: 'curator', actor: 'curator' })
@@ -76,7 +76,7 @@ test('origin: a tier is read back from the recorded changelog', async () => {
   const fromModel = await engine.write({
     op: 'add', kind: 'fact', claim: '微笑曲线两端最厚、中游制造最薄是产业链价值分配的规律',
     why: '多次调研都指向同一结论，中游议价能力弱', scope: '看产业链时',
-    when: '判断代工厂商价值时', area: 'finance', title: '产业链价值分配', pool: 'staging',
+    when: '判断代工厂商价值时', area: 'finance', title: '产业链价值分配', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '统一用中文，代码和专有名词保留原文' }],
     confirmedBy: 'verified',
   }, { via: 'curator', actor: 'curator' })
@@ -101,7 +101,7 @@ test('a reversal segment names the items it appears to overturn', async () => {
   await engine.write({
     op: 'add', kind: 'method', claim: '发布前必须跑完整的回归测试套件，不能只跑改动相关的用例',
     why: '曾经跳过回归测试导致线上事故，需要完整覆盖', scope: '任何发布前',
-    when: '准备发布插件时', area: 'dsh', title: '发布前跑回归测试', pool: 'staging',
+    when: '准备发布插件时', area: 'dsh', title: '发布前跑回归测试', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '发布前必须跑完整的回归测试套件' }],
   }, { via: 'curator', actor: 'curator' })
 
@@ -139,7 +139,7 @@ test('promotion is gated by origin tier, not one flat number', async () => {
   const stated = await engine.write({
     op: 'add', kind: 'preference', claim: '所有对外表述统一用中文，不要中英混写',
     why: '混写会增加阅读成本，用户明确要求过', scope: '所有对外表述',
-    when: '写技术文档时', area: 'preferences', title: '统一用中文', pool: 'staging',
+    when: '写技术文档时', area: 'preferences', title: '统一用中文', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '这个必须统一用中文表述，不要中英混写' }],
     confirmedBy: 'user-requested',
   }, { via: 'curator', actor: 'curator' })
@@ -155,7 +155,7 @@ test('promotion is gated by origin tier, not one flat number', async () => {
   const inferred = await engine.write({
     op: 'add', kind: 'fact', claim: '微笑曲线两端最厚、中游制造最薄是产业链的普遍规律',
     why: '多次调研指向同一结论，中游议价能力最弱', scope: '看产业链时',
-    when: '判断代工商价值时', area: 'finance', title: '产业链价值分配', pool: 'staging',
+    when: '判断代工商价值时', area: 'finance', title: '产业链价值分配', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '这个必须统一用中文表述，不要中英混写' }],
     confirmedBy: 'verified',
   }, { via: 'curator', actor: 'curator' })
@@ -192,7 +192,7 @@ test('expiry releases unused items instead of archiving them', async () => {
   const engine = new Engine(store, {})
   const add = (title, claim) => engine.write({
     op: 'add', kind: 'fact', claim, why: '理由足够长的一句话用来通过检查',
-    scope: '边界', when: '场景', area: 'notes', title, pool: 'staging',
+    scope: '边界', when: '场景', area: 'notes', title, pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '一条从来没人引用的普通事实' }],
   }, { via: 'curator', actor: 'curator' })
 
@@ -207,7 +207,7 @@ test('expiry releases unused items instead of archiving them', async () => {
   // archived copy would keep sitting in the recall index while nobody reads it.
   assert.equal(store.graph.item(stale.id), undefined, 'the item is released')
   assert.equal(existsSync(stalePath), false, 'the file is removed too')
-  assert.equal(store.graph.counts().archive, 0, 'nothing was archived instead')
+  assert.equal(store.graph.counts().retired, 0, 'nothing was archived instead')
 
   // The record survives in the changelog, which is what an audit needs after
   // the item itself is gone.
@@ -246,7 +246,7 @@ test('deleting an item clears the rows that referenced it', async () => {
   const engine = new Engine(store, {})
   const add = (title, claim) => engine.write({
     op: 'add', kind: 'fact', claim, why: '理由足够长的一句话用来通过检查',
-    scope: '边界', when: '场景', area: 'notes', title, pool: 'staging',
+    scope: '边界', when: '场景', area: 'notes', title, pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '两个互相关联的普通事实内容' }],
   }, { via: 'curator', actor: 'curator' })
 
@@ -290,7 +290,7 @@ test('a long title still matches a redirect that names it', async () => {
     claim: '平台版标价 1 万元每月，7 折即 7000 每月，查订单要用 UIN',
     why: '报价和订单查询都按这个口径来，之前用客户名查错过', scope: '查客户平台版时',
     when: '报平台版价格时', area: 'cloudbase',
-    title: '平台版标价 1 万元/月，7 折即 7000/月，查订单要用 UIN', pool: 'staging',
+    title: '平台版标价 1 万元/月，7 折即 7000/月，查订单要用 UIN', pool: 'short',
     evidence: [{ kind: 'file', path: note, line: 1, quote: '平台版标价相关的普通事实内容' }],
   }, { via: 'curator', actor: 'curator' })
 

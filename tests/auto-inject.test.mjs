@@ -12,7 +12,7 @@ function fakeCtx() {
     handlers,
   }
 }
-const HITS = [{ id: 'mk_abcdefghij', title: '平台版折后算法', pool: 'memory', status: 'active', snippet: '折后 = 10000 × 折扣' }]
+const HITS = [{ id: 'mk_abcdefghij', title: '平台版折后算法', pool: 'long', status: 'active', snippet: '折后 = 10000 × 折扣' }]
 
 test('auto-inject appends hits once per user turn', async () => {
   const ctx = fakeCtx()

@@ -259,7 +259,7 @@ test('routes serve status and refuse cross-site requests', async () => {
   assert.equal(rebinding.status, 403)
   const ok = await call('GET', `${ROUTE}/status`)
   assert.equal(ok.status, 200)
-  assert.equal(ok.body.counts.memory, 0)
+  assert.equal(ok.body.counts.long, 0)
   const cross = await call('POST', `${ROUTE}/scan`, { origin: 'https://evil.example', 'content-type': 'application/json' }, {})
   assert.equal(cross.status, 403)
   const form = await call('POST', `${ROUTE}/scan`, { 'content-type': 'application/x-www-form-urlencoded' }, {})
