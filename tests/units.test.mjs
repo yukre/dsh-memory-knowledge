@@ -721,3 +721,43 @@ test('a short-term item is not ranked below a long-term one; only a dispute lowe
   assert.ok(di === -1 || di > Math.min(li, si), 'a disputed item ranks below an undisputed one')
   store.close(); rmSync(dir, { recursive: true, force: true })
 })
+
+test('recall never hands the model a retired neighbour', async () => {
+  const { Store } = await import('../lib/store.js')
+  const { Engine } = await import('../lib/engine.js')
+  const { resolveConfig } = await import('../lib/config.js')
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mk-rel-'))
+  const store = new Store(resolveConfig({ memoryRoot: dir }), { now: () => Date.now() })
+  await store.open()
+  const engine = new Engine(store, {})
+  const add = (id, title) => {
+    store.writeItem({
+      id, path: join(dir, `library/_short/x/${id}.md`), pool: 'short', area: 'x', kind: 'fact',
+      status: 'active', title, whenuse: 'x', fingerprint: id, machine_fingerprint: id,
+      created_at: Date.now(), updated_at: Date.now(), human_at: null,
+      source_sessions: [], confirmed: false, last_loaded: null,
+    }, { title, when: 'x', body: `**结论**：${title}\n\n**为什么**：实测\n\n**边界**：x\n` })
+    return id
+  }
+  const kept = add('mk_keep000001', '保留的那条')
+  const folded = add('mk_fold000002', '被合并掉的那条')
+  const live = add('mk_live000003', '另一条活着的')
+  store.graph.addEdge({ from: kept, to: folded, type: 'refines', by: 'curator' }, Date.now())
+  store.graph.addEdge({ from: kept, to: live, type: 'related', by: 'curator' }, Date.now())
+  // Retiring does not end the edge — that is exactly the case this guards.
+  store.graph.patchItem(folded, { status: 'retired', pool: 'retired' })
+
+  const hit = await engine.recall({ query: '保留的那条', limit: 3 })
+  const found = hit.items.find(i => i.id === kept)
+  assert.ok(found, 'the kept entry is found')
+  assert.deepEqual(found.related, [{ id: live }], 'search hits list only live neighbours')
+
+  const opened = await engine.recall({ id: kept })
+  assert.deepEqual(opened.related.map(r => r.id), [live], 'opening by id lists only live neighbours')
+  // The curator still sees the whole picture, retired half included.
+  assert.deepEqual(engine.related(kept).map(r => r.id).sort(), [folded, live].sort(), 'related() stays unfiltered for curation')
+  store.close(); rmSync(dir, { recursive: true, force: true })
+})
