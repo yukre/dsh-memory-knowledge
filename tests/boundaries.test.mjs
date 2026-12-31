@@ -255,6 +255,20 @@ test('gate: duplicates need an explicit resolution', () => {
   assert.deepEqual(checkDuplicates([], undefined), [])
 })
 
+test('gate: distinct at high similarity must say what differs', () => {
+  const close = [{ id: 'a', title: '财管是 luerchen', pool: 'short', status: 'active', similarity: 0.83 }]
+  // The escape hatch that produced duplicate pairs: asked to make an entry
+  // long-term, a model read the near-duplicate and declared it a different item.
+  assert.throws(() => checkDuplicates(close, 'distinct'), (e) => e.code === 'DISTINCT_NEEDS_REASON')
+  assert.throws(() => checkDuplicates(close, 'distinct', '不同'), (e) => e.code === 'DISTINCT_NEEDS_REASON', 'a two-character reason is not an answer')
+  assert.deepEqual(checkDuplicates(close, 'distinct', '这条讲的是另一个产品的财务对接人，范围不同'), close)
+  // Below the bar, distinct stays free: wording can coincide.
+  const loose = [{ id: 'b', title: 't', pool: 'long', status: 'active', similarity: 0.6 }]
+  assert.deepEqual(checkDuplicates(loose, 'distinct'), loose)
+  // update / supersede / noop never need one.
+  for (const r of ['update', 'supersede', 'noop']) assert.deepEqual(checkDuplicates(close, r), close)
+})
+
 test('gate: resurrection only fires on old evidence', () => {
   const tombstones = [{ id: 'x', title: 'T', text: 'T 结论', retired_at: 1000 }]
   const oldEv = [{ kind: 'session', time: 500, role: 'user' }]
